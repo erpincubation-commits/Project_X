@@ -20,6 +20,27 @@ export class ApiClient implements BooksAPI {
   getServiceAcceptance(id:string){return this.request<C.ServiceAcceptance>(`/trade/service-acceptances/${id}`);}
   createServiceAcceptance(...[input,key]:Parameters<C.TradeAPI['createServiceAcceptance']>){return this.request<C.ServiceAcceptance>('/trade/service-acceptances','POST',input,key);}
   listOrderReceipts(id:string){return this.request<C.GoodsReceipt[]>(`/trade/orders/${id}/receipts`);}
+  // CRM increment 1 (CRM-02/03/04)
+  private crmQuery(query: Record<string, unknown>) { return new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined).map(([key, value]) => [key, String(value)])).toString(); }
+  crmOwners(){return this.request<C.CrmOwner[]>('/crm/owners');}
+  crmListLeads(query:C.CrmLeadQuery){return this.request<C.CrmPage<C.CrmLead>>(`/crm/leads?${this.crmQuery(query)}`);}
+  crmGetLead(id:string){return this.request<C.CrmLead>(`/crm/leads/${id}`);}
+  crmLeadHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/leads/${id}/history`);}
+  crmCreateLead(input:C.CrmLeadCreateInput,key:string){return this.request<C.CrmLead>('/crm/leads','POST',input,key);}
+  crmUpdateLead(id:string,input:C.CrmLeadUpdateInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}`,'PATCH',input,key);}
+  crmAddLeadContact(id:string,input:C.CrmLeadAddContactInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/contacts`,'POST',input,key);}
+  crmRemoveLeadContact(id:string,input:C.CrmLeadRemoveContactInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/contacts/remove`,'POST',input,key);}
+  crmQualifyLead(id:string,input:C.CrmQualifyInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/qualify`,'POST',input,key);}
+  crmDisqualifyLead(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/disqualify`,'POST',input,key);}
+  crmReopenLead(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/reopen`,'POST',input,key);}
+  crmTransferLead(id:string,input:C.CrmTransferInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/transfer`,'POST',input,key);}
+  crmListContacts(query:C.CrmContactQuery){return this.request<C.CrmPage<C.CrmContact>>(`/crm/contacts?${this.crmQuery(query)}`);}
+  crmGetContact(id:string){return this.request<C.CrmContact>(`/crm/contacts/${id}`);}
+  crmContactHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/contacts/${id}/history`);}
+  crmCreateContact(input:C.CrmContactCreateInput,key:string){return this.request<C.CrmContact>('/crm/contacts','POST',input,key);}
+  crmUpdateContact(id:string,input:C.CrmContactUpdateInput,key:string){return this.request<C.CrmContact>(`/crm/contacts/${id}`,'PATCH',input,key);}
+  crmLinkContact(id:string,input:C.CrmContactLinkInput,key:string){return this.request<C.CrmContact>(`/crm/contacts/${id}/links`,'POST',input,key);}
+  crmUnlinkContact(id:string,input:C.CrmContactLinkInput,key:string){return this.request<C.CrmContact>(`/crm/contacts/${id}/links/remove`,'POST',input,key);}
   private token: string | undefined;
   private challenge: string | undefined;
   constructor(public server: string) { this.server = normalizeServer(server); }

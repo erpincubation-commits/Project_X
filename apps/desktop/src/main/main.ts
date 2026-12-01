@@ -6,6 +6,7 @@ import { ApiClient, normalizeServer } from './api-client';
 import { registerProcurementIPC } from './procurement-ipc';
 import { registerBooksIPC } from './books-ipc';
 import { registerOperationsIPC } from './operations-ipc';
+import { registerCrmIPC } from './crm-ipc';
 import { registerTradeIPC } from './trade-ipc';
 import {p2pReportCsv,p2pReportKinds,type P2PReportKind} from './report-csv';
 import {statementQueryInput} from '@erp/contracts';
@@ -63,6 +64,7 @@ async function main() {
   registerBooksIPC(handle,api);
   registerTradeIPC(handle,api);
   registerOperationsIPC(handle,api);
+  registerCrmIPC(handle,api);
   handle('trade:exportP2PReport',async (value:unknown)=>{
     if(!value||typeof value!=='object'||!('kind' in value)||!('from' in value)||!('to' in value)||Object.keys(value).some(k=>!['kind','from','to'].includes(k))||!p2pReportKinds.includes(value.kind as P2PReportKind))return {ok:false,error:'Choose a valid P2P report.'};
     const range=statementQueryInput.safeParse({from:value.from,to:value.to});if(!range.success)return {ok:false,error:'Choose a valid reporting period.'};

@@ -1,25 +1,25 @@
 # CRM-01: CRM scope and shared-party decision record
 
 **Prepared:** 20 November 2026  
-**Status:** Draft for stakeholder review. No stakeholder decisions or approvals are recorded; CRM-01 and CF-17 remain open.  
-**Baseline:** Source application 0.2.0 / schema 8; deployed versions and data are unverified.  
+**Status:** Approved for development of the first CRM increment on 2 December 2026 by a single approver holding all reviewer roles (see the register). Approval covers the decisions in [Recorded decisions](#recorded-decisions-2-december-2026); items listed there as open still block the stories that depend on them. This is not a release, deployment or production-data approval.  
+**Baseline:** Reviewed against source application 0.2.0 / schema 16 (commit a034821); deployed versions and data are unverified.  
 **Trace:** [CRM-01](CRM_EPIC_AND_USER_STORIES.md#crm-01--approve-crm-scope-and-shared-party-rules), [CF-17](CORE_FINANCE_EPIC_AND_STORIES.md#cf-17--design-shared-parties-and-access), [MOD-PLT-01 and MOD-CRM-01](ERP_MODULE_ROADMAP.md#5-candidate-backlog-and-acceptance), [FR-CRM-01/02](SMB_ERP_DESKTOP_PRD.md).
 
-This record translates repository requirements into a **proposed** decision set and synthetic review cases. It is not evidence of stakeholder review, a lawful basis, an implementation, a migration, a deployment or acceptance. Each proposed rule below needs the indicated owners' decision; unresolved decisions block the relevant implementation and release rather than being silently adopted. Existing user instructions are in the [user guide](USER_GUIDE.md).
+This record translates repository requirements into a decision set and synthetic review cases. The sections after the register keep the original proposals; [Recorded decisions](#recorded-decisions-2-december-2026) states what was approved, which engineering defaults were adopted and what remains open. The record is not evidence of a lawful basis, a deployment or acceptance. Unresolved decisions block the relevant implementation and release rather than being silently adopted. Existing user instructions are in the [user guide](USER_GUIDE.md).
 
 ## Review and decision register
 
-Names and contact details were not supplied in the repository. The roles below identify required reviewers, not appointed people. Record each person's name, decision, date, reviewed revision and evidence link before describing this record as reviewed; record disagreements and their resolution rather than overwriting them.
+Record each person's name, decision, date, reviewed revision and evidence before describing this record as reviewed; record disagreements and their resolution rather than overwriting them. On 2 December 2026 one person, the repository owner, took every role. Because no reviewer was independent, separation-of-duties assurance for this record is limited. Before release (CRM-14), reconsider independent privacy/security and Finance review.
 
 | Required reviewer | Review responsibility | Person / decision / evidence |
 | --- | --- | --- |
-| Product owner | Candidate scope, boundaries, priorities and unresolved trade-offs | **Unassigned; open** |
-| Sales operations owner | Qualification, owners, stages, reasons, activities and handoff | **Unassigned; open** |
-| Customer-data owner / steward | Identity, required fields, duplicates, conversion and data quality | **Unassigned; open** |
-| Privacy and security lead | Purpose, lawful basis, retention, access, threat and privacy review | **Unassigned; open** |
-| IT / release owner | Compatibility, migration, operations, backup and recovery | **Unassigned; open** |
-| Engineering lead | Contracts, invariants, concurrency and implementation feasibility | **Unassigned; open** |
-| Finance owner | Existing customer/supplier references, financial history and boundaries | **Unassigned; open** |
+| Product owner | Candidate scope, boundaries, priorities and unresolved trade-offs | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
+| Sales operations owner | Qualification, owners, stages, reasons, activities and handoff | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
+| Customer-data owner / steward | Identity, required fields, duplicates, conversion and data quality | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
+| Privacy and security lead | Purpose, lawful basis, retention, access, threat and privacy review | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
+| IT / release owner | Compatibility, migration, operations, backup and recovery | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
+| Engineering lead | Contracts, invariants, concurrency and implementation feasibility | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
+| Finance owner | Existing customer/supplier references, financial history and boundaries | parithossh-tech (repository owner); approved for increment 1 with the open items listed below; 2 Dec 2026; revision a034821 |
 
 | Decision | Candidate for review | Owner and outstanding decision |
 | --- | --- | --- |
@@ -28,6 +28,37 @@ Names and contact details were not supplied in the repository. The roles below i
 | Data and communications | Collect only fields needed for a documented business purpose. Source is descriptive and does not itself authorise contact. | Privacy and Sales: select each purpose, applicable lawful basis and communication rules for the actual jurisdiction; no basis, consent or contact permission is assumed here. |
 | Retention | Apply approved schedules and holds across records, histories, exports and backups; replay restrictions after restore. | Privacy, Finance and IT: select periods, triggers, owners, holds, deletion/minimisation and restore handling for every data class. No duration has been approved. |
 | Roles, transitions and release | Use the proposed matrices and cases below as review material. | Product, Sales, customer-data, security and IT: resolve the open questions and record approvals against a versioned candidate. |
+
+## Recorded decisions (2 December 2026)
+
+**Approved:**
+
+- **Scope:** Candidate stories CRM-02 to CRM-11, CRM-13 and CRM-14. CRM-12 import is not selected. The first build increment is CRM-02 (access), CRM-03 (contacts and addresses) and CRM-04 (lead capture and qualification).
+- **Shared identity:** As proposed. Explicit, reviewed links only; no automatic merge; existing customer codes, supplier IDs and financial references are unchanged.
+- **Access model:** New, distinct CRM roles and permissions. Existing roles, including admin and auditor, receive no CRM access by upgrade; accounts are given CRM access only by an identity administrator assigning a new role.
+- **Lead requires a contact:** Every lead has at least one associated contact from creation, and its last contact cannot be removed.
+- **Reopening:** A sales manager may reopen a Disqualified lead (to New) or a Won/Lost opportunity (to Open), with a reason. Treatment of an existing Sales handoff on reopening is still open (CRM-10).
+- **Lists:** The candidate win/loss reasons, activity types/states and source values in this record are the initial lists.
+
+**Engineering defaults adopted for increment 1** (the approver may change them; each change needs a recorded revision):
+
+- **Roles:** `sales_representative` (own records), `sales_manager` (all CRM leads and contacts; a single organisation-wide team until team boundaries are designed) and `customer_data_steward` (contacts, and links to customers/suppliers). An account still holds one role.
+- **Contact visibility:** A representative sees contacts linked to leads they own. Managers and stewards see all CRM contacts. Only stewards link contacts to customers or suppliers.
+- **Qualification checklist:** Owner confirms identity, records a business need and has a next action.
+- **Ownership at creation:** A representative creates leads owned by themself; a manager may choose any active eligible owner.
+- **Transfer (CRM-05):** Only a manager (the `crm.leads.assign` permission) transfers a lead, to a different active sales representative or manager, with a required reason recorded in history. The previous owner loses access immediately. Leads whose owner is inactive or ineligible stay visible to managers, flagged, via a "needs a new owner" filter. Opportunities and activities do not exist yet, so transfer moves only the lead; CRM-07/08 must define how those follow a transfer. No notifications are sent until an in-app notification policy is selected.
+- **Hidden records:** A record outside the caller's scope returns "not found", and the denial is audited without record contents.
+
+**Still open, and what each blocks:**
+
+- **Lawful basis, jurisdiction and communication rules:** Development and tests use synthetic data only. Collecting real personal data is blocked until these are recorded (CRM-14 gate).
+- **Retention periods, triggers and holds:** Blocks CRM-13 and release.
+- **Team boundaries and manager coverage:** Blocks team-scoped access beyond the single organisation-wide team.
+- **Duplicate matching rules:** Blocks CRM-06.
+- **Customer-create authority for conversion:** Blocks CRM-09.
+- **Sales handoff state, recipient and acknowledgement:** Blocks CRM-10.
+- **Report and metric definitions:** Blocks CRM-11.
+- **Opportunity currency/precision, cardinality and cancellation:** Blocks CRM-07.
 
 ## Candidate scope, data and ownership
 

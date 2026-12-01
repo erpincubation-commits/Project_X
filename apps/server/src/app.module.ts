@@ -20,6 +20,8 @@ import {ReportsService} from './trade/reports.service';
 import {TradeController} from './trade/trade.controller';
 import {ServiceAcceptanceController} from './trade/service-acceptance.controller';
 import {ServiceAcceptanceService} from './trade/service-acceptance.service';
+import { CrmController } from './crm/crm.controller';
+import { CrmService } from './crm/crm.service';
 
 @Controller('health')
 class HealthController {
@@ -30,7 +32,7 @@ class HealthController {
   }
 }
 @Module({
-  controllers: [HealthController, AuthController, RecoveryController, CustomersController, AccessController, ProcurementController, BooksController,TradeController,ServiceAcceptanceController,OperationsController],
-  providers: [DatabaseService, AuthService, AuthGuard, PermissionsGuard, CustomersService, ProcurementService, BooksService,TradeService,SettlementService,ReportsService,OperationsService,ServiceAcceptanceService]
+  controllers: [HealthController, AuthController, RecoveryController, CustomersController, AccessController, ProcurementController, BooksController,TradeController,ServiceAcceptanceController,OperationsController,CrmController],
+  providers: [DatabaseService, AuthService, AuthGuard, PermissionsGuard, CustomersService, ProcurementService, BooksService,TradeService,SettlementService,ReportsService,OperationsService,ServiceAcceptanceService,CrmService]
 })
 export class AppModule {}

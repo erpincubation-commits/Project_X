@@ -68,7 +68,7 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Reviewed decision record, party/relationship diagram, permission and transition requirements, and synthetic cases. **Trace:** MOD-PLT-01, MOD-CRM-01, CF-17, FR-CRM-01/02.
 
-**Review draft:** [CRM-01 scope and shared-party decision record](CRM01_SCOPE_DECISION_RECORD.md) contains candidate rules, a conceptual diagram and synthetic cases. Reviewer names, decisions and approvals remain outstanding; this story and CF-17 remain open.
+**Decision record:** [CRM-01 scope and shared-party decision record](CRM01_SCOPE_DECISION_RECORD.md) was approved for development of the first increment (CRM-02/03/04) on 2 December 2026 by a single approver holding all reviewer roles. Its [open items](CRM01_SCOPE_DECISION_RECORD.md#recorded-decisions-2-december-2026) (lawful basis, retention, teams, duplicate matching, customer-create authority, handoff, reports, opportunity details) still block the dependent stories and any release.
 
 ## CRM-02 — Define CRM access and ownership
 
@@ -121,6 +121,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Verify scoped access before/after transfer, direct API denial, inactive owners, audit history and simultaneous transfer attempts. Notify only as allowed by the selected in-app notification policy.
 
 **Evidence:** Permission, reassignment and stale-write tests. **Dependencies:** CRM-02/04. **Trace:** FR-CRM-01.
+
+**Implementation note (2 December 2026):** lead transfer and the needs-a-new-owner filter are implemented in source. Open-activity and opportunity treatment, team assignment and notifications remain open until CRM-07/08, team boundaries and a notification policy are decided.
 
 ## CRM-06 — Review duplicate candidates
 

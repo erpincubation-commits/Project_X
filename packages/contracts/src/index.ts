@@ -5,9 +5,11 @@ export * from './books';
 export * from './trade';
 export * from './invoice-import';
 export * from './operations';
+export * from './crm';
 import type { OperationsAPI } from './operations';
 import type { BooksAPI } from './books';
 import type { TradeAPI } from './trade';
+import type { CrmAPI } from './crm';
 
 export const customerInput = z.object({
   code: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, 'Use 1–32 letters, numbers, hyphens or underscores.').transform(value => value.toUpperCase()),
@@ -22,11 +24,13 @@ export const passwordInput = z.string().min(12, 'Use at least 12 characters.').m
 export const changePasswordInput = z.object({ currentPassword: loginInput.shape.password, newPassword: passwordInput }).strict();
 export const setupInput = z.object({ email: loginInput.shape.email, password: passwordInput, setupToken: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 export const mfaInput = z.object({ challenge: z.string().regex(/^[a-f0-9]{64}$/), code: z.string().trim().min(6).max(40) }).strict();
-export const roleInput = z.enum(['admin', 'reader', 'identity_admin', 'auditor', 'requester', 'business_approver', 'purchasing', 'accountant', 'inventory_manager']);
+export const roleInput = z.enum(['admin', 'reader', 'identity_admin', 'auditor', 'requester', 'business_approver', 'purchasing', 'accountant', 'inventory_manager', 'sales_representative', 'sales_manager', 'customer_data_steward']);
 export const createUserInput = z.object({ email: loginInput.shape.email, password: passwordInput, role: roleInput }).strict();
 export const updateUserInput = z.object({ role: roleInput, active: z.boolean() }).strict();
 export type Role = z.infer<typeof roleInput>;
-export type Permission = 'customers.read' | 'customers.create' | 'users.manage' | 'audit.read' | 'masters.read' | 'masters.manage' | 'masters.history' | 'requests.read' | 'requests.read.all' | 'requests.create' | 'requests.decide' | 'books.read' | 'books.setup' | 'books.manage' | 'journals.post' | 'inventory.manage' | 'inventory.read' | 'orders.read' | 'orders.manage' | 'receipts.manage' | 'payables.read' | 'payables.manage' | 'invoice.resolve' | 'payments.read' | 'payments.manage' | 'payments.decide' | 'receivables.manage' | 'tax.manage' | 'imports.manage' | 'privacy.manage';
+export type Permission = 'customers.read' | 'customers.create' | 'users.manage' | 'audit.read' | 'masters.read' | 'masters.manage' | 'masters.history' | 'requests.read' | 'requests.read.all' | 'requests.create' | 'requests.decide' | 'books.read' | 'books.setup' | 'books.manage' | 'journals.post' | 'inventory.manage' | 'inventory.read' | 'orders.read' | 'orders.manage' | 'receipts.manage' | 'payables.read' | 'payables.manage' | 'invoice.resolve' | 'payments.read' | 'payments.manage' | 'payments.decide' | 'receivables.manage' | 'tax.manage' | 'imports.manage' | 'privacy.manage'
+  | 'crm.leads.read' | 'crm.leads.read.all' | 'crm.leads.manage' | 'crm.leads.assign' | 'crm.leads.reopen'
+  | 'crm.contacts.read' | 'crm.contacts.read.all' | 'crm.contacts.manage' | 'crm.contacts.link';
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   admin: ['imports.manage','privacy.manage','customers.read', 'customers.create', 'users.manage', 'audit.read', 'masters.read', 'masters.manage', 'masters.history', 'requests.read', 'requests.read.all', 'requests.create','books.read','books.setup','inventory.read','orders.read','payables.read','payments.read'],
   reader: ['customers.read'], identity_admin: ['users.manage'],
@@ -35,7 +39,11 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
   business_approver: ['masters.read', 'requests.read', 'requests.create', 'requests.decide','orders.read','invoice.resolve','payments.read','payments.decide'],
   purchasing: ['imports.manage','masters.read', 'masters.manage', 'masters.history', 'requests.read', 'requests.read.all', 'requests.create','orders.read','orders.manage'],
   accountant:['masters.read','books.read','books.manage','journals.post','inventory.read','orders.read','payables.read','payables.manage','payments.read','payments.manage','receivables.manage','tax.manage'],
-  inventory_manager:['masters.read','inventory.read','inventory.manage','orders.read','receipts.manage']
+  inventory_manager:['masters.read','inventory.read','inventory.manage','orders.read','receipts.manage'],
+  // CRM roles (CRM-01 decisions, 2 Dec 2026). Existing roles intentionally receive no CRM access.
+  sales_representative:['crm.leads.read','crm.leads.manage','crm.contacts.read','crm.contacts.manage'],
+  sales_manager:['crm.leads.read','crm.leads.read.all','crm.leads.manage','crm.leads.assign','crm.leads.reopen','crm.contacts.read','crm.contacts.read.all','crm.contacts.manage'],
+  customer_data_steward:['crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.contacts.link','customers.read','masters.read']
 };
 export interface RecoveryCase { id: string; email: string; status: 'PENDING' | 'ISSUED'; requestedBy: string; approvedBy: string | null; createdAt: string; expiresAt: string | null }
 export interface SetupStatus { setupRequired: boolean }
@@ -50,7 +58,7 @@ export interface Customer { code: string; name: string; createdAt: string }
 export interface User { id: string; email: string; role: Role; permissions: readonly Permission[] }
 export interface CustomerPage { items: Customer[]; total: number; page: number; pageSize: number }
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string; status?: number };
-export interface DesktopAPI extends BooksAPI, TradeAPI, OperationsAPI {
+export interface DesktopAPI extends BooksAPI, TradeAPI, OperationsAPI, CrmAPI {
   openLogs(): Promise<Result<null>>;
   reportError(kind: 'render' | 'script' | 'promise' | 'action'): Promise<void>;
   getServer(): Promise<string>;
