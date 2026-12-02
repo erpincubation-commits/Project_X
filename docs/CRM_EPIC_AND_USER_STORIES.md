@@ -182,6 +182,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Populated-schema migration, concurrency/idempotency and direct permission-denial tests. **Dependencies:** CRM-02/04/06 and approved customer-create authority. **Trace:** FR-CRM-02, MOD-CRM-01.
 
+**Implementation note (2 December 2026):** conversion is implemented in source on the default authority rules recorded in the CRM-01 decision record (link by managers, customer creation only through `customers.create` or a reviewed request). The owner's confirmation of those rules, a correction policy for Converted leads, and a populated-database migration rehearsal remain open.
+
 ## CRM-10 — Hand an opportunity to Sales
 
 **Story:** As a sales representative, I want to hand a qualified opportunity and customer context to the Sales team so that agreed information is not re-entered or mistaken for a completed sale.
@@ -195,6 +197,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Reviewed cross-domain contract and API/UI acceptance using synthetic prospects. **Dependencies:** CRM-07/09; Sales integration requires separately approved MOD-SLS-01. **Trace:** MOD-CRM-01, MOD-SLS-01 boundary.
 
+**Implementation note (2 December 2026):** a manual pending handoff with a frozen minimal payload is implemented in source on the default eligibility, receiver and acknowledgement rules recorded in the CRM-01 decision record. No Sales module exists, so nothing is transmitted; the cross-domain contract with MOD-SLS-01 remains to be approved.
+
 ## CRM-11 — Review the scoped pipeline
 
 **Story:** As a sales manager, I want a pipeline view so that I can follow assigned opportunities and overdue work without exposing another team's data.
@@ -207,6 +211,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Compare independently calculated results for changed stage/owner, duplicate lead conversion and overdue tasks. Test empty/large data, restricted drill-through, accessible list/board alternatives and report responsiveness under an agreed workload.
 
 **Evidence:** Approved metric definitions, independent synthetic calculations and scoped report/UI tests. **Dependencies:** CRM-02/07/08. **Trace:** FR-CRM-01, FR-RPT-01/03.
+
+**Implementation note (2 December 2026):** the scoped pipeline report and drill-through lists are implemented in source on the default metric definitions recorded in the CRM-01 decision record, with independently calculated synthetic tests. Owner approval of the definitions, exports, and a measured workload/responsiveness result remain open.
 
 ## CRM-12 — Import contacts and leads
 

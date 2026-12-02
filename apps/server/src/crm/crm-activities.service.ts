@@ -52,9 +52,10 @@ export class CrmActivitiesService {
       const today = (await client.query<{ today: string }>('SELECT (now() AT TIME ZONE $1)::date::text AS today', [timezone])).rows[0].today;
       const filter = `${this.scope(user, 1)} AND ($3='' OR strpos(lower(a.number || ' ' || a.subject),lower($3))>0) AND (NOT $5 OR a.assignee_id=$1) AND (CASE $4
         WHEN 'UPCOMING' THEN a.state='OPEN' AND a.due_date>=(now() AT TIME ZONE $2)::date WHEN 'OVERDUE' THEN a.state='OPEN' AND a.due_date<(now() AT TIME ZONE $2)::date
-        WHEN 'COMPLETED' THEN a.state='COMPLETED' WHEN 'CANCELLED' THEN a.state='CANCELLED' ELSE true END)`;
-      const values = [user.id, timezone, query.search, query.view, query.mine === 'true'];
-      const items = (await client.query<CrmActivity>(`SELECT ${columns(2)} FROM ${from} WHERE ${filter} ORDER BY a.due_date,a.id LIMIT ${PAGE_SIZE} OFFSET $6`, [...values, (query.page - 1) * PAGE_SIZE])).rows;
+        WHEN 'COMPLETED' THEN a.state='COMPLETED' WHEN 'CANCELLED' THEN a.state='CANCELLED' ELSE true END)
+        AND ($6::uuid IS NULL OR a.assignee_id=$6) AND ($7::date IS NULL OR (a.closed_at AT TIME ZONE $2)::date>=$7::date) AND ($8::date IS NULL OR (a.closed_at AT TIME ZONE $2)::date<=$8::date)`;
+      const values = [user.id, timezone, query.search, query.view, query.mine === 'true', query.assigneeId ?? null, query.closedFrom ?? null, query.closedTo ?? null];
+      const items = (await client.query<CrmActivity>(`SELECT ${columns(2)} FROM ${from} WHERE ${filter} ORDER BY a.due_date,a.id LIMIT ${PAGE_SIZE} OFFSET $9`, [...values, (query.page - 1) * PAGE_SIZE])).rows;
       const total = Number((await client.query<{ count: string }>(`SELECT count(*) FROM ${from} WHERE ${filter}`, values)).rows[0].count);
       return { items, total, page: query.page, pageSize: PAGE_SIZE, today, timezone };
     });

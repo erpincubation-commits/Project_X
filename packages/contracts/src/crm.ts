@@ -8,7 +8,7 @@ const uuid = z.uuid();
 const customerCode = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, 'Use a valid customer code.').transform(value => value.toUpperCase());
 
 export const crmLeadSources = ['REFERRAL', 'DIRECT_ENQUIRY', 'OTHER'] as const;
-export const crmLeadStatuses = ['NEW', 'QUALIFIED', 'DISQUALIFIED'] as const;
+export const crmLeadStatuses = ['NEW', 'QUALIFIED', 'DISQUALIFIED', 'CONVERTED'] as const;
 export const crmSource = z.enum(crmLeadSources);
 
 export const crmAddressInput = z.object({
@@ -67,7 +67,8 @@ export const crmLeadQuery = z.object({
   page,
   search: plain(0, 100).default(''),
   status: z.enum(['ALL', ...crmLeadStatuses]).default('ALL'),
-  needsOwner: z.enum(['true', 'false']).default('false')
+  needsOwner: z.enum(['true', 'false']).default('false'),
+  createdFrom: z.iso.date().optional(), createdTo: z.iso.date().optional()
 }).strict();
 export const crmContactQuery = z.object({
   page,
@@ -105,7 +106,7 @@ export interface CrmLead {
   id: string; number: string; displayName: string; source: CrmSource | null;
   ownerId: string; ownerEmail: string; ownerEligible: boolean;
   nextAction: string; nextActionDue: string | null; businessNeed: string;
-  identityConfirmed: boolean; status: CrmLeadStatus; statusReason: string | null; qualifiedAt: string | null;
+  identityConfirmed: boolean; status: CrmLeadStatus; statusReason: string | null; qualifiedAt: string | null; customerCode: string | null;
   version: number; createdAt: string; updatedAt: string;
   contacts: CrmContactSummary[];
 }
@@ -142,7 +143,8 @@ const outcome = <T extends readonly [string, ...string[]]>(reasons: T) => z.obje
 export const crmWinInput = outcome(crmWinReasons);
 export const crmLoseInput = outcome(crmLossReasons);
 export const crmOpportunityQuery = z.object({
-  page, search: plain(0, 100).default(''), stage: z.enum(['ALL', ...crmOpportunityStages]).default('ALL')
+  page, search: plain(0, 100).default(''), stage: z.enum(['ALL', ...crmOpportunityStages]).default('ALL'),
+  ownerId: uuid.optional(), overdueClose: z.enum(['true', 'false']).default('false'), closedFrom: z.iso.date().optional(), closedTo: z.iso.date().optional()
 }).strict();
 export type CrmWinReason = typeof crmWinReasons[number];
 export type CrmLossReason = typeof crmLossReasons[number];
@@ -159,6 +161,8 @@ export interface CrmOpportunity {
   ownerId: string; ownerEmail: string; ownerEligible: boolean;
   expectedCloseDate: string; estimatedValue: string | null; currency: 'INR';
   stage: CrmOpportunityStage; outcomeReason: string | null; outcomeNote: string;
+  /** The active Sales handoff (Pending or Acknowledged), if any. */
+  handoff: { id: string; number: string; state: string } | null;
   version: number; createdAt: string; updatedAt: string;
 }
 
@@ -179,7 +183,8 @@ export const crmActivityCompleteInput = z.object({ version, note: plain(0, 500).
 export const crmActivityReassignInput = z.object({ version, assigneeId: uuid, reason: plain(3, 500) }).strict();
 export const crmActivityQuery = z.object({
   page, view: z.enum(['ALL', 'UPCOMING', 'OVERDUE', 'COMPLETED', 'CANCELLED']).default('UPCOMING'),
-  mine: z.enum(['true', 'false']).default('false'), search: plain(0, 100).default('')
+  mine: z.enum(['true', 'false']).default('false'), search: plain(0, 100).default(''),
+  assigneeId: uuid.optional(), closedFrom: z.iso.date().optional(), closedTo: z.iso.date().optional()
 }).strict();
 export type CrmActivityType = typeof crmActivityTypes[number];
 export type CrmActivityState = typeof crmActivityStates[number];
@@ -196,6 +201,82 @@ export interface CrmActivity {
   version: number; createdAt: string; updatedAt: string;
 }
 export interface CrmActivityPage extends CrmPage<CrmActivity> { today: string; timezone: string }
+
+const conversionCode = z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, 'Use 1–32 letters, numbers, hyphens or underscores.').transform(value => value.toUpperCase());
+export const crmConvertInput = z.discriminatedUnion('mode', [
+  z.object({ version, mode: z.literal('LINK_EXISTING'), customerCode: conversionCode }).strict(),
+  z.object({ version, mode: z.literal('CREATE_NEW'), customerCode: conversionCode, name: plain(1, 160) }).strict()
+]);
+export const crmConversionRequestInput = z.object({ version, customerCode: conversionCode, name: plain(1, 160), rationale: plain(3, 500) }).strict();
+export const crmConversionApproveInput = z.object({ note: plain(0, 500).default('') }).strict();
+export const crmConversionRejectInput = z.object({ reason: plain(3, 500) }).strict();
+export type CrmConvertInput = z.input<typeof crmConvertInput>;
+export type CrmConversionRequestInput = z.input<typeof crmConversionRequestInput>;
+export type CrmConversionApproveInput = z.input<typeof crmConversionApproveInput>;
+export type CrmConversionRejectInput = z.input<typeof crmConversionRejectInput>;
+export interface CrmConversionRequest {
+  id: string; leadId: string; leadNumber: string; leadName: string; customerCode: string; customerName: string; rationale: string;
+  state: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUPERSEDED'; requestedByEmail: string; requestedAt: string;
+  decidedByEmail: string | null; decidedAt: string | null; decisionNote: string; stale: boolean;
+}
+/** What a user may do to convert one lead right now, with the reasons anything is blocked. */
+export interface CrmConversionContext {
+  lead: { id: string; number: string; displayName: string; status: CrmLeadStatus; version: number; customerCode: string | null };
+  review: { decision: CrmDuplicateDecision; current: boolean } | null;
+  blockers: string[];
+  /** Present only when the caller may link existing customers and the duplicate review confirmed one. */
+  customer: { code: string; name: string } | null;
+  can: { link: boolean; create: boolean; request: boolean };
+  request: CrmConversionRequest | null;
+}
+
+export const crmHandoffCreateInput = z.object({ opportunityId: uuid, version, nextAction: plain(3, 300) }).strict();
+export const crmHandoffAcknowledgeInput = z.object({ version, note: plain(0, 500).default('') }).strict();
+export const crmHandoffQuery = z.object({
+  page, state: z.enum(['ALL', 'PENDING', 'ACKNOWLEDGED', 'WITHDRAWN']).default('ALL'), search: plain(0, 100).default('')
+}).strict();
+export type CrmHandoffCreateInput = z.input<typeof crmHandoffCreateInput>;
+export type CrmHandoffAcknowledgeInput = z.input<typeof crmHandoffAcknowledgeInput>;
+export type CrmHandoffQuery = z.input<typeof crmHandoffQuery>;
+/**
+ * Frozen information handed to Sales: source identifiers plus a minimal customer, contact and opportunity summary.
+ * Contact email, phone and addresses are deliberately omitted. The value is a forecast estimate, not revenue.
+ */
+export interface CrmHandoffPayload {
+  source: { opportunityId: string; opportunityNumber: string; leadId: string | null; leadNumber: string | null; customerCode: string };
+  customer: { code: string; name: string };
+  opportunity: { description: string; expectedCloseDate: string; estimatedValue: string | null; currency: 'INR'; outcomeReason: string | null; ownerEmail: string };
+  contacts: { id: string; displayName: string; jobTitle: string }[];
+  nextAction: string;
+}
+export interface CrmHandoff {
+  id: string; number: string; state: 'PENDING' | 'ACKNOWLEDGED' | 'WITHDRAWN';
+  opportunityId: string; opportunityNumber: string; leadId: string | null; customerCode: string; customerName: string;
+  nextAction: string; payload: CrmHandoffPayload; receiver: string;
+  senderEmail: string; sentAt: string; acknowledgedByEmail: string | null; acknowledgedAt: string | null; ackNote: string;
+  withdrawnByEmail: string | null; withdrawnAt: string | null; withdrawReason: string; version: number; createdAt: string; updatedAt: string;
+}
+export interface CrmHandoffCheck { blockers: string[]; preview: Omit<CrmHandoffPayload, 'nextAction'> | null; existing: { id: string; number: string; state: string } | null }
+
+export const crmPipelineQuery = z.object({ from: z.iso.date().optional(), to: z.iso.date().optional() }).strict()
+  .refine(value => !value.from || !value.to || value.from <= value.to, { path: ['from'], message: 'The start date must not be after the end date.' })
+  .refine(value => !value.from || !value.to || (Date.parse(value.to) - Date.parse(value.from)) / 86400000 <= 366, { path: ['to'], message: 'Choose a period of at most 366 days.' });
+export type CrmPipelineQuery = z.input<typeof crmPipelineQuery>;
+/** Count, summed INR estimate, and how many of the counted opportunities carry an estimate (the sum covers only those). */
+export interface CrmPipelineGroup { count: number; value: string; withValue: number }
+/**
+ * Scoped pipeline report. Every figure is computed only over records the caller can already read, in one consistent snapshot, using
+ * today's date and the period in the business timezone. Values are INR forecast estimates, never orders, revenue or cash.
+ */
+export interface CrmPipeline {
+  asOf: string; today: string; timezone: string; currency: 'INR'; period: { from: string; to: string };
+  open: CrmPipelineGroup; openPastExpectedClose: CrmPipelineGroup;
+  openByCloseMonth: (CrmPipelineGroup & { month: string })[];
+  openByOwner: (CrmPipelineGroup & { ownerId: string; ownerEmail: string })[];
+  closed: { won: CrmPipelineGroup; lost: CrmPipelineGroup; winRate: number | null; winReasons: { reason: string; count: number }[]; lossReasons: { reason: string; count: number }[] };
+  leads: { byStatus: Record<CrmLeadStatus, number>; createdInPeriod: number; convertedOfCreated: number; disqualifiedOfCreated: number; conversionRate: number | null };
+  activities: { open: number; overdue: number; dueNext7Days: number; completedInPeriod: number; cancelledInPeriod: number; overdueByAssignee: { assigneeId: string; assigneeEmail: string; count: number }[] };
+}
 
 export interface CrmAPI {
   crmOwners(): Promise<Result<CrmOwner[]>>;
@@ -230,6 +311,20 @@ export interface CrmAPI {
   crmCompleteActivity(id: string, input: CrmActivityCompleteInput, key: string): Promise<Result<CrmActivity>>;
   crmCancelActivity(id: string, input: CrmReasonInput, key: string): Promise<Result<CrmActivity>>;
   crmReassignActivity(id: string, input: CrmActivityReassignInput, key: string): Promise<Result<CrmActivity>>;
+  crmConversionContext(leadId: string): Promise<Result<CrmConversionContext>>;
+  crmConvertLead(leadId: string, input: CrmConvertInput, key: string): Promise<Result<CrmLead>>;
+  crmRequestConversion(leadId: string, input: CrmConversionRequestInput, key: string): Promise<Result<CrmConversionRequest>>;
+  crmListConversionRequests(page: number): Promise<Result<CrmPage<CrmConversionRequest>>>;
+  crmApproveConversion(id: string, input: CrmConversionApproveInput, key: string): Promise<Result<CrmConversionRequest>>;
+  crmRejectConversion(id: string, input: CrmConversionRejectInput, key: string): Promise<Result<CrmConversionRequest>>;
+  crmHandoffCheck(opportunityId: string): Promise<Result<CrmHandoffCheck>>;
+  crmListHandoffs(query: CrmHandoffQuery): Promise<Result<CrmPage<CrmHandoff>>>;
+  crmGetHandoff(id: string): Promise<Result<CrmHandoff>>;
+  crmHandoffHistory(id: string): Promise<Result<CrmHistoryEntry[]>>;
+  crmCreateHandoff(input: CrmHandoffCreateInput, key: string): Promise<Result<CrmHandoff>>;
+  crmAcknowledgeHandoff(id: string, input: CrmHandoffAcknowledgeInput, key: string): Promise<Result<CrmHandoff>>;
+  crmWithdrawHandoff(id: string, input: CrmReasonInput, key: string): Promise<Result<CrmHandoff>>;
+  crmPipeline(query: CrmPipelineQuery): Promise<Result<CrmPipeline>>;
   crmListContacts(query: CrmContactQuery): Promise<Result<CrmPage<CrmContact>>>;
   crmGetContact(id: string): Promise<Result<CrmContact>>;
   crmContactHistory(id: string): Promise<Result<CrmHistoryEntry[]>>;

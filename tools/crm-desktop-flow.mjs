@@ -4,7 +4,11 @@ import {verifyAccessibility} from './accessibility.mjs';
 // CRM increment 1 desktop flow with synthetic data: a representative creates, qualifies and disqualifies a lead;
 // a sales manager reopens it. Existing roles keep no CRM navigation.
 export async function crmDesktopFlow({admin,client,pool,root}) {
- assert.equal(await admin.getByRole('button',{name:'CRM',exact:true}).count(),0,'administrators receive no CRM access by default');
+ // Administrators get no access to leads, contacts, opportunities or activities; they see only conversion requests.
+ await admin.getByRole('button',{name:'CRM',exact:true}).click();
+ await admin.getByRole('heading',{name:'Conversion requests',exact:true}).waitFor();
+ for(const name of ['Leads','Opportunities','Activities','Contacts','Duplicate review']) assert.equal(await admin.getByRole('button',{name,exact:true}).count(),0,`administrators have no ${name} section`);
+ await admin.getByRole('button',{name:'Customers',exact:true}).click();
  if(await admin.getByLabel('New user email',{exact:true}).count()===0) await admin.getByRole('button',{name:'Account security and access',exact:true}).click();
  for(const role of ['sales_representative','sales_manager']){
   await admin.getByLabel('New user email',{exact:true}).fill(`${role}@smoke.test`);
@@ -115,5 +119,42 @@ export async function crmDesktopFlow({admin,client,pool,root}) {
  await manager.getByRole('button',{name:'Apply filters',exact:true}).click();
  await manager.getByRole('cell',{name:'Chase the quote',exact:true}).waitFor();
  assert.equal(await manager.getByRole('cell',{name:'Send overview',exact:true}).count(),0,'completed work is not in the overdue view');
+ assert.equal(await financeRows(),financeBefore);
+ // CRM-09: the steward-reviewed lead is linked to the existing customer. The customer record is unchanged and nothing financial is created.
+ const customerBefore=(await pool.query("SELECT code,name,created_at FROM erp_customers WHERE code='CUST-SMOKE-DUP'")).rows[0];
+ await manager.getByRole('button',{name:'Leads',exact:true}).click();
+ await manager.getByRole('button',{name:/^Open LEAD-\d+$/}).first().click();
+ await manager.getByRole('heading',{name:'Convert to customer',exact:true}).waitFor();
+ await verifyAccessibility(manager,'crm-conversion',root);
+ await manager.getByRole('button',{name:'Link to CUST-SMOKE-DUP and convert',exact:true}).click();
+ await manager.getByText('Lead converted to customer CUST-SMOKE-DUP. No order, invoice or journal was created.',{exact:true}).waitFor();
+ await manager.getByText('This lead is converted and can no longer be changed.',{exact:true}).waitFor();
+ assert.equal((await pool.query("SELECT status||':'||customer_code||':'||conversion_mode AS v FROM erp_crm_leads")).rows[0].v,'CONVERTED:CUST-SMOKE-DUP:LINK_EXISTING');
+ assert.deepEqual((await pool.query("SELECT code,name,created_at FROM erp_customers WHERE code='CUST-SMOKE-DUP'")).rows[0],customerBefore);
+ assert.equal(await financeRows(),financeBefore);
+ // CRM-10: the opportunity is won and handed off. The handoff is a frozen manual record, so no finance rows appear.
+ await manager.getByRole('button',{name:'Opportunities',exact:true}).click();
+ await manager.getByRole('button',{name:/^Open OPP-\d+$/}).first().click();
+ await manager.getByRole('button',{name:'Close opportunity',exact:true}).click();
+ await manager.getByText('Opportunity marked Won. No order, invoice or revenue was created.',{exact:true}).waitFor();
+ await manager.getByRole('heading',{name:'Hand off to Sales',exact:true}).waitFor();
+ await manager.locator('#handoff-next').fill('Prepare the service quotation');
+ await verifyAccessibility(manager,'crm-handoff-send',root);
+ await manager.getByRole('button',{name:'Send handoff',exact:true}).click();
+ await manager.getByText(/^Handoff HND-\d+ sent for manual Sales processing\. No order, invoice or revenue was created\.$/).waitFor();
+ assert.equal((await pool.query("SELECT state||':'||(payload->'customer'->>'code') AS v FROM erp_crm_handoffs")).rows[0].v,'PENDING:CUST-SMOKE-DUP');
+ await manager.getByRole('button',{name:'Sales handoffs',exact:true}).click();
+ await manager.getByRole('button',{name:/^Open HND-\d+$/}).first().click();
+ await manager.getByText('You sent this handoff, so another manager must acknowledge it.',{exact:true}).waitFor();
+ await verifyAccessibility(manager,'crm-handoffs',root);
+ assert.equal(await financeRows(),financeBefore);
+ // CRM-11: the pipeline report shows the won opportunity and drills through to the same records.
+ await manager.getByRole('button',{name:'Pipeline',exact:true}).click();
+ await manager.getByRole('heading',{name:'Report period',exact:true}).waitFor();
+ await manager.getByRole('heading',{name:'Won and lost in the period',exact:true}).waitFor();
+ await verifyAccessibility(manager,'crm-pipeline',root);
+ await manager.getByRole('button',{name:'View won opportunities',exact:true}).click();
+ await manager.getByText(/^Showing: opportunities won /).waitFor();
+ await manager.getByRole('cell',{name:/^OPP-\d+$/}).first().waitFor();
  assert.equal(await financeRows(),financeBefore);
 }

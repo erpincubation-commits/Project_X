@@ -54,6 +54,20 @@ export class ApiClient implements BooksAPI {
   crmCompleteActivity(id:string,input:C.CrmActivityCompleteInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}/complete`,'POST',input,key);}
   crmCancelActivity(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}/cancel`,'POST',input,key);}
   crmReassignActivity(id:string,input:C.CrmActivityReassignInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}/reassign`,'POST',input,key);}
+  crmConversionContext(leadId:string){return this.request<C.CrmConversionContext>(`/crm/leads/${leadId}/conversion`);}
+  crmConvertLead(leadId:string,input:C.CrmConvertInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${leadId}/convert`,'POST',input,key);}
+  crmRequestConversion(leadId:string,input:C.CrmConversionRequestInput,key:string){return this.request<C.CrmConversionRequest>(`/crm/leads/${leadId}/conversion-request`,'POST',input,key);}
+  crmListConversionRequests(page:number){return this.request<C.CrmPage<C.CrmConversionRequest>>(`/crm/conversion-requests?page=${page}`);}
+  crmApproveConversion(id:string,input:C.CrmConversionApproveInput,key:string){return this.request<C.CrmConversionRequest>(`/crm/conversion-requests/${id}/approve`,'POST',input,key);}
+  crmRejectConversion(id:string,input:C.CrmConversionRejectInput,key:string){return this.request<C.CrmConversionRequest>(`/crm/conversion-requests/${id}/reject`,'POST',input,key);}
+  crmHandoffCheck(opportunityId:string){return this.request<C.CrmHandoffCheck>(`/crm/opportunities/${opportunityId}/handoff`);}
+  crmListHandoffs(query:C.CrmHandoffQuery){return this.request<C.CrmPage<C.CrmHandoff>>(`/crm/handoffs?${this.crmQuery(query)}`);}
+  crmGetHandoff(id:string){return this.request<C.CrmHandoff>(`/crm/handoffs/${id}`);}
+  crmHandoffHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/handoffs/${id}/history`);}
+  crmCreateHandoff(input:C.CrmHandoffCreateInput,key:string){return this.request<C.CrmHandoff>('/crm/handoffs','POST',input,key);}
+  crmAcknowledgeHandoff(id:string,input:C.CrmHandoffAcknowledgeInput,key:string){return this.request<C.CrmHandoff>(`/crm/handoffs/${id}/acknowledge`,'POST',input,key);}
+  crmWithdrawHandoff(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmHandoff>(`/crm/handoffs/${id}/withdraw`,'POST',input,key);}
+  crmPipeline(query:C.CrmPipelineQuery){return this.request<C.CrmPipeline>(`/crm/pipeline?${this.crmQuery(query)}`);}
   crmListContacts(query:C.CrmContactQuery){return this.request<C.CrmPage<C.CrmContact>>(`/crm/contacts?${this.crmQuery(query)}`);}
   crmGetContact(id:string){return this.request<C.CrmContact>(`/crm/contacts/${id}`);}
   crmContactHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/contacts/${id}/history`);}

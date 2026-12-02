@@ -26,6 +26,12 @@ import { CrmOpportunitiesController } from './crm/crm-opportunities.controller';
 import { CrmOpportunitiesService } from './crm/crm-opportunities.service';
 import { CrmActivitiesController } from './crm/crm-activities.controller';
 import { CrmActivitiesService } from './crm/crm-activities.service';
+import { CrmConversionsController } from './crm/crm-conversions.controller';
+import { CrmConversionsService } from './crm/crm-conversions.service';
+import { CrmHandoffsController } from './crm/crm-handoffs.controller';
+import { CrmHandoffsService } from './crm/crm-handoffs.service';
+import { CrmPipelineController } from './crm/crm-pipeline.controller';
+import { CrmPipelineService } from './crm/crm-pipeline.service';
 
 @Controller('health')
 class HealthController {
@@ -36,7 +42,7 @@ class HealthController {
   }
 }
 @Module({
-  controllers: [HealthController, AuthController, RecoveryController, CustomersController, AccessController, ProcurementController, BooksController,TradeController,ServiceAcceptanceController,OperationsController,CrmController,CrmOpportunitiesController,CrmActivitiesController],
-  providers: [DatabaseService, AuthService, AuthGuard, PermissionsGuard, CustomersService, ProcurementService, BooksService,TradeService,SettlementService,ReportsService,OperationsService,ServiceAcceptanceService,CrmService,CrmOpportunitiesService,CrmActivitiesService]
+  controllers: [HealthController, AuthController, RecoveryController, CustomersController, AccessController, ProcurementController, BooksController,TradeController,ServiceAcceptanceController,OperationsController,CrmController,CrmOpportunitiesController,CrmActivitiesController,CrmConversionsController,CrmHandoffsController,CrmPipelineController],
+  providers: [DatabaseService, AuthService, AuthGuard, PermissionsGuard, CustomersService, ProcurementService, BooksService,TradeService,SettlementService,ReportsService,OperationsService,ServiceAcceptanceService,CrmService,CrmOpportunitiesService,CrmActivitiesService,CrmConversionsService,CrmHandoffsService,CrmPipelineService]
 })
 export class AppModule {}

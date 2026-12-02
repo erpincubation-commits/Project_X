@@ -3,6 +3,8 @@ import {
   crmLeadCreateInput, crmLeadUpdateInput, crmLeadAddContactInput, crmLeadRemoveContactInput, crmQualifyInput, crmReasonInput, crmTransferInput, crmDuplicateDecisionInput,
   crmOpportunityCreateInput, crmOpportunityUpdateInput, crmWinInput, crmLoseInput, crmOpportunityQuery,
   crmActivityCreateInput, crmActivityUpdateInput, crmActivityCompleteInput, crmActivityReassignInput, crmActivityQuery,
+  crmConvertInput, crmConversionRequestInput, crmConversionApproveInput, crmConversionRejectInput,
+  crmHandoffCreateInput, crmHandoffAcknowledgeInput, crmHandoffQuery, crmPipelineQuery,
   crmContactCreateInput, crmContactUpdateInput, crmContactLinkInput, crmLeadQuery, crmContactQuery
 } from '@erp/contracts';
 import type { ApiClient } from './api-client';
@@ -47,6 +49,20 @@ export function registerCrmIPC(handle: Register, api: ApiClient) {
   register('crmCompleteActivity', z.tuple([uuid, crmActivityCompleteInput, uuid]), (id, input, key) => api.crmCompleteActivity(id, input, key));
   register('crmCancelActivity', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmCancelActivity(id, input, key));
   register('crmReassignActivity', z.tuple([uuid, crmActivityReassignInput, uuid]), (id, input, key) => api.crmReassignActivity(id, input, key));
+  register('crmConversionContext', z.tuple([uuid]), id => api.crmConversionContext(id));
+  register('crmConvertLead', z.tuple([uuid, crmConvertInput, uuid]), (id, input, key) => api.crmConvertLead(id, input, key));
+  register('crmRequestConversion', z.tuple([uuid, crmConversionRequestInput, uuid]), (id, input, key) => api.crmRequestConversion(id, input, key));
+  register('crmListConversionRequests', z.tuple([z.number().int().min(1).max(100000)]), page => api.crmListConversionRequests(page));
+  register('crmApproveConversion', z.tuple([uuid, crmConversionApproveInput, uuid]), (id, input, key) => api.crmApproveConversion(id, input, key));
+  register('crmRejectConversion', z.tuple([uuid, crmConversionRejectInput, uuid]), (id, input, key) => api.crmRejectConversion(id, input, key));
+  register('crmHandoffCheck', z.tuple([uuid]), id => api.crmHandoffCheck(id));
+  register('crmListHandoffs', z.tuple([crmHandoffQuery]), query => api.crmListHandoffs(query));
+  register('crmGetHandoff', z.tuple([uuid]), id => api.crmGetHandoff(id));
+  register('crmHandoffHistory', z.tuple([uuid]), id => api.crmHandoffHistory(id));
+  register('crmCreateHandoff', z.tuple([crmHandoffCreateInput, uuid]), (input, key) => api.crmCreateHandoff(input, key));
+  register('crmAcknowledgeHandoff', z.tuple([uuid, crmHandoffAcknowledgeInput, uuid]), (id, input, key) => api.crmAcknowledgeHandoff(id, input, key));
+  register('crmWithdrawHandoff', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmWithdrawHandoff(id, input, key));
+  register('crmPipeline', z.tuple([crmPipelineQuery]), query => api.crmPipeline(query));
   register('crmListContacts', z.tuple([crmContactQuery]), query => api.crmListContacts(query));
   register('crmGetContact', z.tuple([uuid]), id => api.crmGetContact(id));
   register('crmContactHistory', z.tuple([uuid]), id => api.crmContactHistory(id));

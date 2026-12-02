@@ -7,6 +7,7 @@ import {
   type User, type CrmOpportunity, type CrmPage
 } from '@erp/contracts';
 import { DatabaseService } from '../database/database.service';
+import { settings } from '../config';
 import { CrmService, crmOwnerRoles } from './crm.service';
 
 type Query = Pick<PoolClient, 'query'>;
@@ -14,7 +15,7 @@ const ownerRoleSql = `('${crmOwnerRoles.join("','")}')`;
 const PAGE_SIZE = 20;
 const columns = `o.id,o.number,o.description,o.lead_id AS "leadId",l.number AS "leadNumber",l.display_name AS "leadName",o.customer_code AS "customerCode",cu.name AS "customerName",
   o.owner_id AS "ownerId",u.email AS "ownerEmail",(u.active AND u.role IN ${ownerRoleSql}) AS "ownerEligible",o.expected_close_date::text AS "expectedCloseDate",
-  o.estimated_value::text AS "estimatedValue",o.currency,o.stage,o.outcome_reason AS "outcomeReason",o.outcome_note AS "outcomeNote",o.version,o.created_at AS "createdAt",o.updated_at AS "updatedAt"`;
+  o.estimated_value::text AS "estimatedValue",o.currency,o.stage,o.outcome_reason AS "outcomeReason",o.outcome_note AS "outcomeNote",(SELECT json_build_object('id',h.id,'number',h.number,'state',h.state) FROM erp_crm_handoffs h WHERE h.opportunity_id=o.id AND h.state IN ('PENDING','ACKNOWLEDGED') LIMIT 1) AS handoff,o.version,o.created_at AS "createdAt",o.updated_at AS "updatedAt"`;
 const from = 'erp_crm_opportunities o JOIN erp_users u ON u.id=o.owner_id LEFT JOIN erp_crm_leads l ON l.id=o.lead_id LEFT JOIN erp_customers cu ON cu.code=o.customer_code';
 
 /**
@@ -43,9 +44,11 @@ export class CrmOpportunitiesService {
 
   async list(user: User, query: z.output<typeof crmOpportunityQuery>): Promise<CrmPage<CrmOpportunity>> {
     return this.crm.read(async client => {
-      const filter = `${this.scope(user, 1)} AND ($2='' OR strpos(lower(o.number || ' ' || o.description),lower($2))>0) AND ($3='ALL' OR o.stage=$3)`;
-      const values = [user.id, query.search, query.stage];
-      const items = (await client.query<CrmOpportunity>(`SELECT ${columns} FROM ${from} WHERE ${filter} ORDER BY o.expected_close_date,o.id LIMIT ${PAGE_SIZE} OFFSET $4`, [...values, (query.page - 1) * PAGE_SIZE])).rows;
+      const filter = `${this.scope(user, 1)} AND ($2='' OR strpos(lower(o.number || ' ' || o.description),lower($2))>0) AND ($3='ALL' OR o.stage=$3)
+        AND ($4::uuid IS NULL OR o.owner_id=$4) AND (NOT $5 OR (o.stage='OPEN' AND o.expected_close_date<(now() AT TIME ZONE $6)::date))
+        AND ($7::date IS NULL OR (o.closed_at AT TIME ZONE $6)::date>=$7::date) AND ($8::date IS NULL OR (o.closed_at AT TIME ZONE $6)::date<=$8::date)`;
+      const values = [user.id, query.search, query.stage, query.ownerId ?? null, query.overdueClose === 'true', settings().businessTimezone, query.closedFrom ?? null, query.closedTo ?? null];
+      const items = (await client.query<CrmOpportunity>(`SELECT ${columns} FROM ${from} WHERE ${filter} ORDER BY o.expected_close_date,o.id LIMIT ${PAGE_SIZE} OFFSET $9`, [...values, (query.page - 1) * PAGE_SIZE])).rows;
       const total = Number((await client.query<{ count: string }>(`SELECT count(*) FROM erp_crm_opportunities o WHERE ${filter}`, values)).rows[0].count);
       return { items, total, page: query.page, pageSize: PAGE_SIZE };
     });
@@ -95,7 +98,7 @@ export class CrmOpportunitiesService {
     return this.crm.write(user, key, `crm.opportunity.${stage.toLowerCase()}:${id}`, input, 'crm.opportunities.manage', async (client, current) => {
       const row = await this.lock(client, current, id, input.version);
       if (row.stage !== 'OPEN') throw new ConflictException('Only an Open opportunity can be marked Won or Lost.');
-      await client.query('UPDATE erp_crm_opportunities SET stage=$2,outcome_reason=$3,outcome_note=$4,version=version+1,updated_by=$5,updated_at=now() WHERE id=$1', [id, stage, input.reason, input.note, current.id]);
+      await client.query('UPDATE erp_crm_opportunities SET stage=$2,outcome_reason=$3,outcome_note=$4,closed_at=now(),version=version+1,updated_by=$5,updated_at=now() WHERE id=$1', [id, stage, input.reason, input.note, current.id]);
       return this.finish(client, current, id, stage === 'WON' ? 'won' : 'lost');
     });
   }
@@ -105,8 +108,9 @@ export class CrmOpportunitiesService {
     return this.crm.write(user, key, `crm.opportunity.reopen:${id}`, input, 'crm.opportunities.reopen', async (client, current) => {
       const row = await this.lock(client, current, id, input.version);
       if (row.stage === 'OPEN') throw new ConflictException('This opportunity is already Open.');
+      if ((await client.query("SELECT 1 FROM erp_crm_handoffs WHERE opportunity_id=$1 AND state IN ('PENDING','ACKNOWLEDGED') LIMIT 1", [id])).rowCount) throw new ConflictException('This opportunity has an active Sales handoff. Withdraw a pending handoff first; an acknowledged handoff cannot be undone here.');
       await this.crm.eligibleOwner(client, row.owner_id).catch(() => { throw new ConflictException('The opportunity owner is no longer an active sales user. Transfer it before reopening.'); });
-      await client.query("UPDATE erp_crm_opportunities SET stage='OPEN',outcome_reason=NULL,outcome_note='',version=version+1,updated_by=$2,updated_at=now() WHERE id=$1", [id, current.id]);
+      await client.query("UPDATE erp_crm_opportunities SET stage='OPEN',outcome_reason=NULL,outcome_note='',closed_at=NULL,version=version+1,updated_by=$2,updated_at=now() WHERE id=$1", [id, current.id]);
       return this.finish(client, current, id, 'reopened', { reason: input.reason, previousStage: row.stage });
     });
   }

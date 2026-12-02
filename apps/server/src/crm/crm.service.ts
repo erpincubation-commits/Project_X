@@ -9,13 +9,14 @@ import {
   type CrmDuplicateCandidate, type CrmDuplicateCase, type CrmDuplicateQueueItem, type CrmDuplicateReason, type CrmDuplicateReview
 } from '@erp/contracts';
 import { DatabaseService } from '../database/database.service';
+import { settings } from '../config';
 import { AuthService, publicUser } from '../auth/auth.service';
 
 type Query = Pick<PoolClient, 'query'>;
 type ContactFields = z.output<typeof crmContactFields>;
 type ContactChoice = z.output<typeof crmLeadContactChoice>;
 type Party = z.output<typeof crmPartyInput>;
-type HistoryKind = 'crm_lead' | 'crm_contact' | 'crm_opportunity' | 'crm_activity';
+type HistoryKind = 'crm_lead' | 'crm_contact' | 'crm_opportunity' | 'crm_activity' | 'crm_handoff';
 type LeadRow = { owner_id: string; status: CrmLead['status']; version: number; business_need: string };
 
 /** Roles whose active accounts may own leads (CRM-01 decision, 2 Dec 2026). */
@@ -25,7 +26,7 @@ const PAGE_SIZE = 20;
 const leadColumns = `l.id,l.number,l.display_name AS "displayName",l.source,l.owner_id AS "ownerId",o.email AS "ownerEmail",
   (o.active AND o.role IN ${ownerRoleSql}) AS "ownerEligible",l.next_action AS "nextAction",l.next_action_due::text AS "nextActionDue",
   l.business_need AS "businessNeed",l.identity_confirmed AS "identityConfirmed",l.status,l.status_reason AS "statusReason",
-  l.qualified_at AS "qualifiedAt",l.version,l.created_at AS "createdAt",l.updated_at AS "updatedAt"`;
+  l.qualified_at AS "qualifiedAt",l.customer_code AS "customerCode",l.version,l.created_at AS "createdAt",l.updated_at AS "updatedAt"`;
 const contactColumns = `c.id,c.display_name AS "displayName",c.job_title AS "jobTitle",c.email,c.phone,c.active,c.version,c.created_at AS "createdAt",c.updated_at AS "updatedAt"`;
 const companyWords = '(ltd|limited|inc|incorporated|llc|plc|corp|corporation|co|pvt|private)';
 /** Same normalisation in SQL and JS: lower case, drop company-form words, non-alphanumerics become single spaces. */
@@ -34,7 +35,7 @@ const sqlNormalisedName = `btrim(regexp_replace(regexp_replace(lower(name),'\\m$
 const digitsOnly = (value: string) => value.replace(/\D/g, '');
 const MAX_CANDIDATES = 10;
 const reasonOrder: CrmDuplicateReason[] = ['NAME_EXACT', 'EMAIL_SHARED', 'PHONE_SHARED', 'NAME_SIMILAR'];
-const notFound = { crm_lead: 'Lead not found or unavailable to your account.', crm_contact: 'Contact not found or unavailable to your account.', crm_opportunity: 'Opportunity not found or unavailable to your account.', crm_activity: 'Activity not found or unavailable to your account.' };
+const notFound = { crm_lead: 'Lead not found or unavailable to your account.', crm_contact: 'Contact not found or unavailable to your account.', crm_opportunity: 'Opportunity not found or unavailable to your account.', crm_activity: 'Activity not found or unavailable to your account.', crm_handoff: 'Handoff not found or unavailable to your account.' };
 
 @Injectable()
 export class CrmService {
@@ -102,7 +103,7 @@ export class CrmService {
     for (const { leadId, ...contact } of rows) grouped.set(leadId, [...(grouped.get(leadId) || []), contact]);
     return grouped;
   }
-  private async lead(client: Query, id: string): Promise<CrmLead> {
+  async lead(client: Query, id: string): Promise<CrmLead> {
     const lead = (await client.query<CrmLead>(`SELECT ${leadColumns} FROM erp_crm_leads l JOIN erp_users o ON o.id=l.owner_id WHERE l.id=$1`, [id])).rows[0];
     lead.contacts = (await this.leadContacts(client, [id])).get(id) || [];
     return lead;
@@ -200,9 +201,10 @@ export class CrmService {
   // ---- leads ----------------------------------------------------------------------------------
   async listLeads(user: User, query: z.output<typeof crmLeadQuery>): Promise<CrmPage<CrmLead>> {
     return this.read(async client => {
-      const filter = `${this.leadScope(user, 1)} AND ($2='' OR strpos(lower(l.number || ' ' || l.display_name),lower($2))>0) AND ($3='ALL' OR l.status=$3) AND (NOT $4 OR NOT (o.active AND o.role IN ${ownerRoleSql}))`;
-      const values = [user.id, query.search, query.status, query.needsOwner === 'true'];
-      const items = (await client.query<CrmLead>(`SELECT ${leadColumns} FROM erp_crm_leads l JOIN erp_users o ON o.id=l.owner_id WHERE ${filter} ORDER BY l.created_at DESC,l.id LIMIT ${PAGE_SIZE} OFFSET $5`, [...values, (query.page - 1) * PAGE_SIZE])).rows;
+      const filter = `${this.leadScope(user, 1)} AND ($2='' OR strpos(lower(l.number || ' ' || l.display_name),lower($2))>0) AND ($3='ALL' OR l.status=$3) AND (NOT $4 OR NOT (o.active AND o.role IN ${ownerRoleSql}))
+        AND ($5::date IS NULL OR (l.created_at AT TIME ZONE $7)::date>=$5::date) AND ($6::date IS NULL OR (l.created_at AT TIME ZONE $7)::date<=$6::date)`;
+      const values = [user.id, query.search, query.status, query.needsOwner === 'true', query.createdFrom ?? null, query.createdTo ?? null, settings().businessTimezone];
+      const items = (await client.query<CrmLead>(`SELECT ${leadColumns} FROM erp_crm_leads l JOIN erp_users o ON o.id=l.owner_id WHERE ${filter} ORDER BY l.created_at DESC,l.id LIMIT ${PAGE_SIZE} OFFSET $8`, [...values, (query.page - 1) * PAGE_SIZE])).rows;
       const total = Number((await client.query<{ count: string }>(`SELECT count(*) FROM erp_crm_leads l JOIN erp_users o ON o.id=l.owner_id WHERE ${filter}`, values)).rows[0].count);
       const contacts = await this.leadContacts(client, items.map(item => item.id));
       for (const item of items) item.contacts = contacts.get(item.id) || [];
@@ -242,7 +244,7 @@ export class CrmService {
   async updateLead(user: User, id: string, input: z.output<typeof crmLeadUpdateInput>, key: string) {
     return this.write(user, key, `crm.lead.update:${id}`, input, 'crm.leads.manage', async (client, current) => {
       const row = await this.lockLead(client, current, id, input.version);
-      if (row.status === 'DISQUALIFIED') throw new ConflictException('A disqualified lead cannot be edited. A sales manager can reopen it first.');
+      if (row.status === 'DISQUALIFIED' || row.status === 'CONVERTED') throw new ConflictException('A disqualified or converted lead cannot be edited. A sales manager can reopen it first.');
       if (row.status === 'QUALIFIED' && input.businessNeed.length < 3) throw new ConflictException('A qualified lead must keep a business need of at least 3 characters.');
       await client.query('UPDATE erp_crm_leads SET display_name=$2,source=$3,next_action=$4,next_action_due=$5,business_need=$6,version=version+1,updated_by=$7,updated_at=now() WHERE id=$1',
         [id, input.displayName, input.source, input.nextAction, input.nextActionDue, input.businessNeed, current.id]);
@@ -254,7 +256,7 @@ export class CrmService {
   async addLeadContact(user: User, id: string, input: z.output<typeof crmLeadAddContactInput>, key: string) {
     return this.write(user, key, `crm.lead.add_contact:${id}`, input, 'crm.leads.manage', async (client, current) => {
       const row = await this.lockLead(client, current, id, input.version);
-      if (row.status === 'DISQUALIFIED') throw new ConflictException('A disqualified lead cannot be changed. A sales manager can reopen it first.');
+      if (row.status === 'DISQUALIFIED' || row.status === 'CONVERTED') throw new ConflictException('A disqualified or converted lead cannot be changed. A sales manager can reopen it first.');
       const contact = await this.resolveContact(client, current, input.contact);
       if (!(await client.query('INSERT INTO erp_crm_lead_contacts(lead_id,contact_id,added_by) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [id, contact.id, current.id])).rowCount) {
         throw new ConflictException('This contact is already on the lead.');
@@ -269,7 +271,7 @@ export class CrmService {
   async removeLeadContact(user: User, id: string, input: z.output<typeof crmLeadRemoveContactInput>, key: string) {
     return this.write(user, key, `crm.lead.remove_contact:${id}`, input, 'crm.leads.manage', async (client, current) => {
       const row = await this.lockLead(client, current, id, input.version);
-      if (row.status === 'DISQUALIFIED') throw new ConflictException('A disqualified lead cannot be changed. A sales manager can reopen it first.');
+      if (row.status === 'DISQUALIFIED' || row.status === 'CONVERTED') throw new ConflictException('A disqualified or converted lead cannot be changed. A sales manager can reopen it first.');
       await this.lockContact(client, current, input.contactId);
       const linked = (await client.query<{ contact_id: string }>('SELECT contact_id FROM erp_crm_lead_contacts WHERE lead_id=$1', [id])).rows;
       if (!linked.some(link => link.contact_id === input.contactId)) throw new ConflictException('This contact is not on the lead. Refresh the lead.');
@@ -297,6 +299,7 @@ export class CrmService {
     return this.write(user, key, `crm.lead.disqualify:${id}`, input, 'crm.leads.manage', async (client, current) => {
       const row = await this.lockLead(client, current, id, input.version);
       if (row.status === 'DISQUALIFIED') throw new ConflictException('This lead is already disqualified.');
+      if (row.status === 'CONVERTED') throw new ConflictException('A converted lead cannot be disqualified.');
       if ((await client.query("SELECT 1 FROM erp_crm_opportunities WHERE lead_id=$1 AND stage='OPEN' LIMIT 1", [id])).rowCount) throw new ConflictException('This lead has an Open opportunity. Mark it Won or Lost before disqualifying the lead.');
       await client.query(`UPDATE erp_crm_leads SET status='DISQUALIFIED',status_reason=$2,qualified_at=NULL,version=version+1,updated_by=$3,updated_at=now() WHERE id=$1`, [id, input.reason, current.id]);
       const lead = await this.lead(client, id);
@@ -335,7 +338,7 @@ export class CrmService {
   // ---- duplicate review (CRM-06) ---------------------------------------------------------------
   // Candidates are customers only. Matching is a suggestion for a steward: it never links, merges or contacts anyone.
   // The digest covers the lead's matching inputs and every candidate, so any change forces a fresh review.
-  private async duplicateCase(client: Query, leadId: string): Promise<CrmDuplicateCase> {
+  async duplicateCase(client: Query, leadId: string): Promise<CrmDuplicateCase> {
     const lead = (await client.query<CrmDuplicateCase['lead']>('SELECT id,number,display_name AS "displayName",status,version FROM erp_crm_leads WHERE id=$1', [leadId])).rows[0];
     const contacts = (await client.query<CrmDuplicateCase['contacts'][number]>(`SELECT c.display_name AS "displayName",c.email,c.phone FROM erp_crm_lead_contacts lc JOIN erp_crm_contacts c ON c.id=lc.contact_id WHERE lc.lead_id=$1 ORDER BY c.display_name,c.id`, [leadId])).rows;
     const name = normaliseName(lead.displayName);
