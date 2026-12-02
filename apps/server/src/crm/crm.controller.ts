@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {
-  crmLeadCreateInput, crmLeadUpdateInput, crmLeadAddContactInput, crmLeadRemoveContactInput, crmQualifyInput, crmReasonInput, crmTransferInput,
+  crmLeadCreateInput, crmLeadUpdateInput, crmLeadAddContactInput, crmLeadRemoveContactInput, crmQualifyInput, crmReasonInput, crmTransferInput, crmDuplicateDecisionInput,
   crmContactCreateInput, crmContactUpdateInput, crmContactLinkInput, crmLeadQuery, crmContactQuery
 } from '@erp/contracts';
 import { AuthGuard, AuthRequest } from '../auth/auth.guard';
@@ -42,6 +42,13 @@ export class CrmController {
 
   @Post('leads/:id/transfer') @RequirePermissions('crm.leads.assign')
   transfer(@Req() req: AuthRequest, @Param('id') value: unknown, @Body() body: unknown, @Headers('idempotency-key') key: unknown) { return this.crm.transferLead(req.user, id(value), parse(crmTransferInput, body), id(key)); }
+
+  @Get('duplicates') @RequirePermissions('crm.duplicates.review')
+  duplicateQueue(@Req() req: AuthRequest, @Query('page') page: unknown = '1') { return this.crm.duplicateQueue(req.user, parse(z.coerce.number().int().min(1).max(100000), page)); }
+  @Get('duplicates/:id') @RequirePermissions('crm.duplicates.review')
+  duplicateCase(@Req() req: AuthRequest, @Param('id') value: unknown) { return this.crm.getDuplicateCase(req.user, id(value)); }
+  @Post('duplicates/:id/decision') @RequirePermissions('crm.duplicates.review')
+  decideDuplicate(@Req() req: AuthRequest, @Param('id') value: unknown, @Body() body: unknown, @Headers('idempotency-key') key: unknown) { return this.crm.decideDuplicate(req.user, id(value), parse(crmDuplicateDecisionInput, body), id(key)); }
 
   @Get('contacts') @RequirePermissions('crm.contacts.read')
   contacts(@Req() req: AuthRequest, @Query() query: unknown) { return this.crm.listContacts(req.user, parse(crmContactQuery, query)); }

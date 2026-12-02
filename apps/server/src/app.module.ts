@@ -22,6 +22,10 @@ import {ServiceAcceptanceController} from './trade/service-acceptance.controller
 import {ServiceAcceptanceService} from './trade/service-acceptance.service';
 import { CrmController } from './crm/crm.controller';
 import { CrmService } from './crm/crm.service';
+import { CrmOpportunitiesController } from './crm/crm-opportunities.controller';
+import { CrmOpportunitiesService } from './crm/crm-opportunities.service';
+import { CrmActivitiesController } from './crm/crm-activities.controller';
+import { CrmActivitiesService } from './crm/crm-activities.service';
 
 @Controller('health')
 class HealthController {
@@ -32,7 +36,7 @@ class HealthController {
   }
 }
 @Module({
-  controllers: [HealthController, AuthController, RecoveryController, CustomersController, AccessController, ProcurementController, BooksController,TradeController,ServiceAcceptanceController,OperationsController,CrmController],
-  providers: [DatabaseService, AuthService, AuthGuard, PermissionsGuard, CustomersService, ProcurementService, BooksService,TradeService,SettlementService,ReportsService,OperationsService,ServiceAcceptanceService,CrmService]
+  controllers: [HealthController, AuthController, RecoveryController, CustomersController, AccessController, ProcurementController, BooksController,TradeController,ServiceAcceptanceController,OperationsController,CrmController,CrmOpportunitiesController,CrmActivitiesController],
+  providers: [DatabaseService, AuthService, AuthGuard, PermissionsGuard, CustomersService, ProcurementService, BooksService,TradeService,SettlementService,ReportsService,OperationsService,ServiceAcceptanceService,CrmService,CrmOpportunitiesService,CrmActivitiesService]
 })
 export class AppModule {}

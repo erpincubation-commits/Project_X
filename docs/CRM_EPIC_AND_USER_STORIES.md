@@ -137,6 +137,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Duplicate-policy review, scoped search and concurrency tests. **Dependencies:** CRM-03/04. **Trace:** MOD-PLT-01, FR-CRM-02.
 
+**Implementation note (2 December 2026):** steward-only duplicate review is implemented in source on the default matching rules recorded in the CRM-01 decision record. Restricted-candidate handling awaits a customer restriction mechanism; matching refinements and the policy owner's confirmation remain open.
+
 ## CRM-07 — Track an opportunity
 
 **Story:** As a sales representative, I want to track an opportunity through reviewed stages so that I can understand progress and next actions.
@@ -150,6 +152,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** State-machine, permission and no-ledger-effect tests. **Dependencies:** CRM-04/05. **Trace:** FR-CRM-01, MOD-CRM-01.
 
+**Implementation note (2 December 2026):** opportunities are implemented in source on the default currency, cardinality, stage and reason rules recorded in the CRM-01 decision record. The CRM-05 transfer policy for Open opportunities is defined there. Forecast definitions, foreign currency, timezone and cancellation remain open.
+
 ## CRM-08 — Manage follow-up activities
 
 **Story:** As a sales representative, I want to schedule and complete follow-ups so that I can keep track of my next actions on leads and opportunities.
@@ -162,6 +166,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Test upcoming/overdue/completed views, invalid links, ownership change, denied note/history access, keyboard operation and retry after connection loss.
 
 **Evidence:** Scoped API/UI tests and accessibility review. **Dependencies:** CRM-02/04/07. **Trace:** FR-CRM-01.
+
+**Implementation note (2 December 2026):** follow-up activities are implemented in source on the default types, states, business timezone and overdue rule recorded in the CRM-01 decision record, with the CRM-05 transfer policy for open activities. Reminders, notifications and provider integrations remain out of scope; keyboard and screen-reader acceptance on a representative environment is still required.
 
 ## CRM-09 — Link or convert a qualified lead
 

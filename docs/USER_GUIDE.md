@@ -2,7 +2,7 @@
 
 **Last reviewed:** 2 December 2026
 
-**Application baseline:** package version 0.2.0, implemented workflows through database schema 17<br>
+**Application baseline:** package version 0.2.0, implemented workflows through database schema 20<br>
 **Audience:** Windows desktop users, administrators, purchasing, inventory, finance and sales (CRM) teams
 
 This guide describes the current Electron application connected to a shared on-premises server. Your administrator must confirm the installed client, server and database match this baseline. The version in the source tree does not establish which version is running at your company. Use synthetic data during the [controlled pilot](NEXT_SPRINT_PLAN.md); production acceptance is a separate decision.
@@ -117,9 +117,9 @@ Within a workspace, use the section navigation to move between tasks. **Orders &
 | `purchasing` | Maintain/import supplier and item masters; create/read requests; issue orders and cancel remaining quantities. Cannot approve requests/payments or post receipts. |
 | `accountant` | Maintain accounts/periods/taxes; post/reverse manual journals; prepare/post invoices; prepare/submit payments and record approved transfers; collections, statements and bank reconciliation. Cannot approve payments or accept invoice price exceptions. |
 | `inventory_manager` | Maintain warehouses and stock; post goods receipts; read inventory valuation/reconciliation and master/order selections. No manual journal, bank or financial-statement access. |
-| `sales_representative` | CRM: create, edit, qualify and disqualify own leads; maintain contacts on own leads. Cannot see other users' leads, reopen leads, link contacts to customers/suppliers or read the customer register. |
-| `sales_manager` | CRM: everything a representative can do, for all leads; also choose a lead's owner at creation, transfer leads and reopen disqualified leads. No customer-register, Finance or contact-linking access. |
-| `customer_data_steward` | CRM: read and maintain all contacts, and link or unlink them to existing customers and suppliers; read the customer register and master selections. No lead access. |
+| `sales_representative` | CRM: create, edit, qualify and disqualify own leads; create and close own opportunities for own Qualified leads; plan and complete own follow-up activities; maintain contacts on own leads. Cannot see other users' leads, reopen leads, link contacts to customers/suppliers or read the customer register. |
+| `sales_manager` | CRM: everything a representative can do, for all leads; also choose an owner at creation, transfer leads and opportunities, reopen disqualified leads and closed opportunities, see all opportunities and activities, reassign activities and create opportunities for existing customers. No customer-register, Finance or contact-linking access. |
+| `customer_data_steward` | CRM: read and maintain all contacts, and link or unlink them to existing customers and suppliers; read the customer register and master selections; review duplicate candidates for New and Qualified leads (seeing only the lead's name, status and contacts). No other lead access. |
 
 Request access is limited to own/assigned records unless the role explicitly grants wider reading. Existing roles, including `admin` and `auditor`, have no CRM access; an administrator assigns one of the three CRM roles to give it. Roles are fixed; configurable thresholds and warehouse scopes remain future work. Accounts hold one role. Financial reporting visibility follows the underlying permissions, not the job title chosen by the company.
 
@@ -399,7 +399,7 @@ Collections cannot exceed eligible balances, cross customers, predate invoices o
 
 ## CRM leads and contacts
 
-**Who:** sales representatives and sales managers (Leads and Contacts); customer-data stewards (Contacts only). **Before starting:** the server and desktop are upgraded to schema 17, and an administrator has assigned a CRM role under **Account security and access**. Until the privacy decisions listed in the [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md#recorded-decisions-2-december-2026) are recorded, enter synthetic data only, not real people's contact details.
+**Who:** sales representatives and sales managers (Leads and Contacts); customer-data stewards (Contacts only). **Before starting:** the server and desktop are upgraded to schema 20, and an administrator has assigned a CRM role under **Account security and access**. Until the privacy decisions listed in the [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md#recorded-decisions-2-december-2026) are recorded, enter synthetic data only, not real people's contact details.
 
 Open **CRM** in the sidebar. Sales users start here after signing in.
 
@@ -416,7 +416,7 @@ Representatives see only leads they own; managers see all leads. Opening another
 
 1. Select **Open** on a lead. Change fields as needed and select **Save lead**. Record a **Business need** before qualifying.
 2. To qualify a **New** lead, tick **I have confirmed who this prospect is and that the business need is understood**, then select **Qualify lead**. Qualifying does not create a customer, opportunity, quotation, invoice or journal.
-3. To disqualify a New or Qualified lead, enter a **Reason** and select **Disqualify lead**. A disqualified lead cannot be edited.
+3. To disqualify a New or Qualified lead, enter a **Reason** and select **Disqualify lead**. A disqualified lead cannot be edited. A lead with an Open opportunity cannot be disqualified; mark the opportunity Won or Lost first.
 4. Only a sales manager can reopen a disqualified lead: enter a **Reason for reopening** and select **Reopen lead**. The lead returns to **New** and must be qualified again. If its owner is no longer an active sales user, reopening is refused until the lead is transferred.
 
 ### Transfer a lead
@@ -425,7 +425,42 @@ Only a sales manager can transfer a lead. Open the lead, then under **Transfer o
 
 If an owner is deactivated or moved to a non-sales role, their leads stay in place but are hidden from them. Managers find these under **Leads**: tick **Needs a new owner** and select **Apply filters**, then transfer each lead. A lead shows "(inactive)" beside its owner until reassigned. Two managers transferring the same lead at once: one succeeds and the other is asked to refresh.
 
-There are no opportunities or follow-up activities yet, so a transfer moves only the lead; their treatment will be defined when they are added. Nobody is notified automatically; the in-app notification policy has not been decided.
+Transferring a lead also moves its **Open** opportunities, and their Open activities, that the previous owner held; Won and Lost opportunities, closed activities and records owned or assigned to someone else stay where they are. Nobody is notified automatically; the in-app notification policy has not been decided.
+
+### Opportunities
+
+**Who:** sales representatives (own opportunities) and sales managers (all). Open **CRM → Opportunities**.
+
+1. Under **New opportunity**, enter a **Description**, an **Expected close date** (today or later) and optionally an **Estimated value, INR** (up to 12 digits and 2 decimals). Choose **Qualified lead**, use **Find leads**, and pick the lead. A manager can instead choose **Existing customer** and enter its code, and can pick another **Owner**. Select **Create opportunity**. A lead can have several opportunities, and an opportunity is linked to exactly one lead or customer.
+2. Select **Open** on an opportunity to edit its description, close date and estimate (only while it is Open) and **Save opportunity**.
+3. To close it, choose **Won** or **Lost**, pick a **Reason** and select **Close opportunity**. Won reasons: Fit / value, Existing relationship, Other. Lost reasons: Price, No fit, Timing, Competitor, Other. **Other** needs an explanation.
+4. Only a sales manager can **Reopen** a Won or Lost opportunity (with a reason), or **Transfer ownership** of an Open one. There is no Cancelled stage.
+
+The estimate is an INR forecast. A Won opportunity is **not** an order, invoice, cash receipt or revenue, and no stage change creates a quotation, journal or stock movement. Representatives see only their own opportunities. If a save reports another user changed the record, refresh and reapply; **History** lists every change.
+
+### Follow-up activities
+
+**Who:** sales representatives (own work) and sales managers (all). Open **CRM → Activities**.
+
+1. Under **New activity**, choose a **Type** (Task, Call, Meeting or Interaction note), enter a **Subject** (3 to 160 characters), a **Due date** and optional brief **Notes**. Under **Linked to**, choose **Lead** or **Open opportunity**, use **Find records**, pick the **Record** and select **Create activity**. A manager can also choose **Assigned to**; representatives assign to themselves. You cannot add an activity to a disqualified lead or a closed opportunity.
+2. The list **Show** filter offers **Upcoming** (open, due today or later), **Overdue** (open, due before today), **Completed**, **Cancelled** and **All**. The heading shows today's date and the business timezone. Managers can tick **Assigned to me only**.
+3. Select **Open** on an activity to edit it (while Open), **Complete** it with an optional note, **Cancel** it with a reason, or (managers) **Reassign** it with a reason.
+
+Due dates are calendar dates in the business timezone set by the operator (`BUSINESS_TIMEZONE`, default `Asia/Kolkata`); due today is not overdue, and completed or cancelled work is never overdue. An activity is visible to its assignee, to the owner of the linked lead or opportunity, and to managers, and only the assignee or a manager can change it. Activities are internal records: nothing is emailed, sent or added to a calendar, and there are no reminders or notifications. Keep notes brief and free of passwords or sensitive personal details. **History** lists each change.
+
+### Review duplicate candidates
+
+**Who:** customer-data steward, in **CRM → Duplicate review**. Representatives and managers do not see this tab or any candidate customer.
+
+1. The list shows New and Qualified leads that are **Not reviewed**, **Escalated**, or **Changed since review**. Select **Review** on a lead.
+2. The panel shows the lead's contacts and up to 10 **Possible existing customers**, each with why it matched: **Same name** or **Similar name** (company words such as Ltd and Inc are ignored), or an email or phone also used by a contact already linked to that customer. Phone numbers match on digits only, so `020…` and `+44 20…` are different numbers. A match is a suggestion, not proof, and never permission to contact anyone. If more than 10 match, a notice says so.
+3. Choose a **Decision**, enter a **Rationale** and select **Record review**:
+   - **Link to an existing customer**: pick one of the listed customers. This records the decision only; nothing is linked or converted until lead conversion exists.
+   - **Create a new customer later**: records that none of the candidates is the same organisation.
+   - **Escalate to another steward**: for a case you cannot settle. A different steward must then decide it; you cannot decide your own escalation.
+4. If the lead or any candidate customer changed since you opened the panel, the save is refused; reload the review and decide again. A review whose lead has since changed shows **Changed since review** and needs a fresh decision. If two stewards decide at once, one is saved and the other is asked to reload.
+
+A review never merges, renames, creates or deletes a customer, supplier, contact or financial record. Reviews are append-only and audited. Customers cannot be privacy-restricted yet, so there are no hidden candidates; escalate cases you are unsure about.
 
 On an open lead, use **Add a contact** to add a new or existing contact, and **Remove** to take one off. The last contact cannot be removed. A contact with no other lead, customer or supplier association cannot be removed either; deactivate it instead. **History** lists each saved change with who made it and when.
 
@@ -442,7 +477,7 @@ Linking never merges, renames or changes the customer or supplier record, and ma
 
 If a save reports that another user changed the record, refresh it and reapply your change. If a save's response was lost, retry with the same form values; this does not create a duplicate.
 
-Not yet available: duplicate review (CRM-06), opportunities and activities (CRM-07/08), lead conversion to a customer (CRM-09), Sales handoff (CRM-10), pipeline reports (CRM-11), CRM import, and CRM privacy requests and retention (CRM-13). See the [CRM epic](CRM_EPIC_AND_USER_STORIES.md).
+Not yet available: lead conversion to a customer (CRM-09), Sales handoff (CRM-10), pipeline reports (CRM-11), CRM import, and CRM privacy requests and retention (CRM-13). See the [CRM epic](CRM_EPIC_AND_USER_STORIES.md).
 
 ## Tax, reports and reconciliation
 
@@ -588,14 +623,14 @@ The [ERP module roadmap](ERP_MODULE_ROADMAP.md) proposes Finance completion, CRM
 | Area | What you can use now | Planned addition |
 | --- | --- | --- |
 | Finance | Current books, AP/AR, recorded payments/collections, reconciliation and statements described above. | Credits/refunds, controlled opening migration, budgets/cost centres and bank-file matching. |
-| Sales and CRM | Customer register, service/non-stock invoicing/collections, and [CRM leads and contacts](#crm-leads-and-contacts) (schema 17). | Duplicate review, opportunities, activities, lead conversion, Sales handoff, pipeline reports, quotations, orders, stock reservation/dispatch/COGS and linked sales returns. |
+| Sales and CRM | Customer register, service/non-stock invoicing/collections, and [CRM leads and contacts](#crm-leads-and-contacts) (schema 20). | Lead conversion, Sales handoff, pipeline reports, quotations, orders, stock reservation/dispatch/COGS and linked sales returns. |
 | Supply Chain | Current purchasing, manual quotation comparison, accepted receipts, warehouses, stock and transfers. | Replenishment, RFQs and quote award, quality/quarantine, returns and independent count adjustment. |
 | HR | Login accounts support application access; they are not employee profiles. | Employees, leave/attendance and independently approved expenses. Payroll needs a separate reviewed jurisdiction. |
 | Marketing | No campaign, audience or communication-sending workspace. | Campaign planning, eligible audiences, source/results reporting; outbound delivery separately selected and accepted. |
 
 The [CRM epic and user stories](CRM_EPIC_AND_USER_STORIES.md) detail lead, contact and opportunity workflows. The [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md) was approved for development of the first increment on 2 December 2026 and lists the decisions still open. The first increment (CRM roles, contacts and leads) is implemented in source; its release, deployment and acceptance remain separate decisions under CRM-14.
 
-Continue using the actual workspace names and steps in this guide. Current master-import templates do not accept employees, leads, contacts or campaign audiences. There are no module enable/install actions in this release, and upgrading the desktop alone does not add server/database workflows. The [controlled pilot](NEXT_SPRINT_PLAN.md) keeps its existing scope; new module instructions, permissions, imports and upgrade steps are documented as they are implemented. To use CRM, the operator backs up the database, applies schema 17 with `npm run db:migrate`, and upgrades the server and desktop together.
+Continue using the actual workspace names and steps in this guide. Current master-import templates do not accept employees, leads, contacts or campaign audiences. There are no module enable/install actions in this release, and upgrading the desktop alone does not add server/database workflows. The [controlled pilot](NEXT_SPRINT_PLAN.md) keeps its existing scope; new module instructions, permissions, imports and upgrade steps are documented as they are implemented. To use CRM, the operator backs up the database, applies schema 20 with `npm run db:migrate`, and upgrades the server and desktop together.
 
 ## Guide maintenance and revision history
 
@@ -605,6 +640,9 @@ The root [contributor instructions](../AGENTS.md) and [documentation maintenance
 
 | Date | Baseline / change | Guide update |
 | --- | --- | --- |
+| 2026-12-02 | 0.2.0 / schema 20; CRM follow-up activities (CRM-08) | Added **CRM → Activities**: tasks, calls, meetings and interaction notes linked to a lead or Open opportunity, upcoming/overdue/completed/cancelled views, complete, cancel and manager reassign, retained history. Lead and opportunity transfers now also move the previous owner's Open activities. Adds optional server setting `BUSINESS_TIMEZONE` (default `Asia/Kolkata`), `crm.activities.*` permissions and migration 20; apply after backup and upgrade server and desktop together. Types, states and overdue rule are engineering defaults pending CRM-01 owner confirmation. No reminders, calendar or email integration. |
+| 2026-12-02 | 0.2.0 / schema 19; CRM opportunities (CRM-07) | Added **CRM → Opportunities**: create against a Qualified lead (or, for managers, an existing customer), INR estimates, Open/Won/Lost with reasons, manager reopen and transfer, retained history. Lead transfer now moves Open opportunities; a lead with an Open opportunity cannot be disqualified. Adds `crm.opportunities.*` permissions to the sales roles and migration 19; apply after backup and upgrade server and desktop together. Currency, cardinality, stages and reasons are engineering defaults pending CRM-01 owner confirmation. No quotation, order, invoice, journal or stock effect. |
+| 2026-12-02 | 0.2.0 / schema 18; CRM duplicate review (CRM-06) | Added the steward-only **CRM → Duplicate review** tab: explainable customer candidates, link/create-new/escalate decisions with rationale, stale-review and concurrency behaviour, and the digits-only phone limit. Adds `crm.duplicates.review` to `customer_data_steward` and migration 18 (append-only review table); apply it after backup and upgrade server and desktop together. Matching rules are engineering defaults pending CRM-01 owner confirmation; no conversion or customer linking occurs yet. |
 | 2026-12-02 | 0.2.0 / schema 17; CRM lead transfer (CRM-05) | Added manager-only **Transfer ownership** with a required reason, the **Needs a new owner** lead filter for inactive or ineligible owners, and updated role descriptions. No migration or new role; update server and desktop together. Opportunity/activity treatment on transfer and notifications are deferred and stated as such. |
 | 2026-12-02 | 0.2.0 / schema 17; CRM increment 1 (CRM-02/03/04) | Added the **CRM** workspace (Leads, Contacts); the `sales_representative`, `sales_manager` and `customer_data_steward` roles; lead create/qualify/disqualify/reopen; contacts with addresses; steward customer/supplier links. Existing roles gain no CRM access. Requires a backup, the schema 17 migration and a combined server/desktop upgrade. Synthetic data only until the CRM-01 privacy decisions are recorded; release acceptance is separate (CRM-14). |
 | 2026-11-28 | 0.2.0 / schema 16; invoice source review | Added inline order and allocated goods/service acceptance review on saved supplier invoices, including price/quantity comparison and current uninvoiced amounts. Existing read permissions; desktop update only, no migration. |

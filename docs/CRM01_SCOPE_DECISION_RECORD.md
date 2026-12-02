@@ -49,16 +49,23 @@ Record each person's name, decision, date, reviewed revision and evidence before
 - **Transfer (CRM-05):** Only a manager (the `crm.leads.assign` permission) transfers a lead, to a different active sales representative or manager, with a required reason recorded in history. The previous owner loses access immediately. Leads whose owner is inactive or ineligible stay visible to managers, flagged, via a "needs a new owner" filter. Opportunities and activities do not exist yet, so transfer moves only the lead; CRM-07/08 must define how those follow a transfer. No notifications are sent until an in-app notification policy is selected.
 - **Hidden records:** A record outside the caller's scope returns "not found", and the denial is audited without record contents.
 
+- **Duplicate review (CRM-06), defaults adopted for increment 1:** Candidates are existing customers only, matched on (a) the lead name normalised (lower case, company-form words such as Ltd/Inc removed, punctuation ignored) as an exact or contained name, and (b) a lead contact's email or digits-only phone (7+ digits) also held by a contact linked to that customer. At most 10 candidates, deterministically ordered. Only a customer-data steward reviews, deciding link-existing, create-new or escalate with a rationale, recorded append-only. A review is current only while the lead's matching inputs and every candidate are unchanged; otherwise a fresh review is required. An escalation must be decided by a different steward. Reviews do not link, merge or convert anything. Customers have no privacy-restriction mechanism today, so "restricted candidates" cannot occur; escalation is the safe path until one exists. Matching does not normalise country codes or accents.
+
+- **Opportunities (CRM-07), defaults adopted for increment 1:** Estimated value is optional, in INR (the books' only currency), up to 12 digits and 2 decimals, and is a forecast, never revenue. An opportunity links to exactly one Qualified lead or one existing customer; a lead or customer may have many. Customer-linked opportunities and choosing another owner are manager-only. Stages are Open, Won and Lost with the record's candidate reasons (Other needs an explanation); a manager may reopen Won/Lost with a reason; there is no cancellation state. Editing is allowed only while Open. The expected close date cannot be in the past at creation (database date; the business timezone remains open). **Lead interaction:** transferring a lead also moves its Open opportunities held by the previous owner (Won/Lost and others' stay), and a lead with an Open opportunity cannot be disqualified. Managers can also transfer a single Open opportunity. No stage change creates a quotation, order, invoice, journal or stock movement.
+
+- **Activities (CRM-08), defaults adopted for increment 1:** Types are Task, Call, Meeting and Interaction note; states Open, Completed (optional note) and Cancelled (reason required); each has a subject, a calendar due date and brief notes. An activity links to exactly one lead (New or Qualified) or Open opportunity. **Business timezone:** server setting `BUSINESS_TIMEZONE`, default `Asia/Kolkata`; overdue means Open and due before today's date in that zone. Visibility: the assignee, the owner of the linked record, and managers; changes: the assignee or a manager; reassignment and choosing another assignee: managers. Transfer policy (closes the CRM-05 open item): a lead transfer moves its Open opportunities and the Open activities on the lead and those opportunities that the previous owner held; a single opportunity transfer moves that opportunity's Open activities; closed activities and other people's activities stay. Closing an opportunity or disqualifying a lead does not cancel its activities. Notifications and reminders are not provided; no email or calendar integration.
+
 **Still open, and what each blocks:**
 
 - **Lawful basis, jurisdiction and communication rules:** Development and tests use synthetic data only. Collecting real personal data is blocked until these are recorded (CRM-14 gate).
 - **Retention periods, triggers and holds:** Blocks CRM-13 and release.
 - **Team boundaries and manager coverage:** Blocks team-scoped access beyond the single organisation-wide team.
-- **Duplicate matching rules:** Blocks CRM-06.
+- **Activity refinements** (type and state changes, reminders and the in-app notification policy, notes restrictions, per-user timezones): defaults above stand until changed.
+- **Opportunity refinements** (forecast definitions, foreign currency, business timezone, cancellation, win/loss taxonomy changes): defaults above stand until changed.
+- **Duplicate matching refinements** (thresholds, extra fields, country-code and accent handling, restricted-candidate handling): defaults above stand until changed.
 - **Customer-create authority for conversion:** Blocks CRM-09.
 - **Sales handoff state, recipient and acknowledgement:** Blocks CRM-10.
 - **Report and metric definitions:** Blocks CRM-11.
-- **Opportunity currency/precision, cardinality and cancellation:** Blocks CRM-07.
 
 ## Candidate scope, data and ownership
 

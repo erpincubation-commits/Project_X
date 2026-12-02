@@ -11,9 +11,9 @@ test('schema 9 quotations survive schema 10 and 11 upgrades', async () => {
   await owner.query(`CREATE SCHEMA "${schema}"`);
   const url=new URL(original);url.searchParams.set('options',`-c search_path=${schema}`);
   const pool=new Pool({connectionString:url.toString()});
-  const crmFoundation=migrations.pop(),exceptionOwnership=migrations.pop(),qualification=migrations.pop(),service=migrations.pop(),award=migrations.pop(),policy=migrations.pop(),recommendation=migrations.pop(),last=migrations.pop();
+  const crmActivity=migrations.pop(),crmOpportunity=migrations.pop(),crmDuplicateReview=migrations.pop(),crmFoundation=migrations.pop(),exceptionOwnership=migrations.pop(),qualification=migrations.pop(),service=migrations.pop(),award=migrations.pop(),policy=migrations.pop(),recommendation=migrations.pop(),last=migrations.pop();
   try {
-    assert.equal(last.version,10);assert.equal(recommendation.version,11);assert.equal(policy.version,12);assert.equal(award.version,13);assert.equal(service.version,14);assert.equal(qualification.version,15);assert.equal(exceptionOwnership.version,16);assert.equal(crmFoundation.version,17);
+    assert.equal(last.version,10);assert.equal(recommendation.version,11);assert.equal(policy.version,12);assert.equal(award.version,13);assert.equal(service.version,14);assert.equal(qualification.version,15);assert.equal(exceptionOwnership.version,16);assert.equal(crmFoundation.version,17);assert.equal(crmDuplicateReview.version,18);assert.equal(crmOpportunity.version,19);assert.equal(crmActivity.version,20);
     await migrate(pool);
     const [user,approver,supplier,item,request,line,quote]=Array.from({length:7},()=>randomUUID());
     await pool.query("INSERT INTO erp_users(id,email,password_hash,role) VALUES($1,'upgrade@test.invalid','fixture','purchasing')",[user]);
@@ -47,6 +47,9 @@ test('schema 9 quotations survive schema 10 and 11 upgrades', async () => {
     if(!migrations.includes(qualification)) migrations.push(qualification);
     if(!migrations.includes(exceptionOwnership)) migrations.push(exceptionOwnership);
     if(!migrations.includes(crmFoundation)) migrations.push(crmFoundation);
+    if(!migrations.includes(crmDuplicateReview)) migrations.push(crmDuplicateReview);
+    if(!migrations.includes(crmOpportunity)) migrations.push(crmOpportunity);
+    if(!migrations.includes(crmActivity)) migrations.push(crmActivity);
     await pool.end();await owner.query(`DROP SCHEMA "${schema}" CASCADE`);await owner.end();
   }
 });

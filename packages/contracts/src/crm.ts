@@ -54,6 +54,12 @@ export const crmLeadAddContactInput = z.object({ version, contact: crmLeadContac
 export const crmLeadRemoveContactInput = z.object({ version, contactId: uuid }).strict();
 export const crmQualifyInput = z.object({ version, identityConfirmed: z.literal(true) }).strict();
 export const crmReasonInput = z.object({ version, reason: plain(3, 500) }).strict();
+export const crmDuplicateDecisionInput = z.object({
+  version, digest: z.string().regex(/^[a-f0-9]{64}$/), decision: z.enum(['LINK_EXISTING', 'CREATE_NEW', 'ESCALATE']),
+  customerCode: customerCode.optional(), rationale: plain(3, 500)
+}).strict().superRefine((value, ctx) => {
+  if ((value.decision === 'LINK_EXISTING') !== (value.customerCode !== undefined)) ctx.addIssue({ code: 'custom', path: ['customerCode'], message: 'Choose a candidate customer to link, and only when linking.' });
+});
 export const crmTransferInput = z.object({ version, ownerId: uuid, reason: plain(3, 500) }).strict();
 
 const page = z.coerce.number().int().min(1).max(100000).default(1);
@@ -83,6 +89,7 @@ export type CrmLeadRemoveContactInput = z.input<typeof crmLeadRemoveContactInput
 export type CrmQualifyInput = z.input<typeof crmQualifyInput>;
 export type CrmReasonInput = z.input<typeof crmReasonInput>;
 export type CrmTransferInput = z.input<typeof crmTransferInput>;
+export type CrmDuplicateDecisionInput = z.input<typeof crmDuplicateDecisionInput>;
 export type CrmLeadQuery = z.input<typeof crmLeadQuery>;
 export type CrmContactQuery = z.input<typeof crmContactQuery>;
 
@@ -102,9 +109,93 @@ export interface CrmLead {
   version: number; createdAt: string; updatedAt: string;
   contacts: CrmContactSummary[];
 }
+export type CrmDuplicateReason = 'NAME_EXACT' | 'NAME_SIMILAR' | 'EMAIL_SHARED' | 'PHONE_SHARED';
+export type CrmDuplicateDecision = 'LINK_EXISTING' | 'CREATE_NEW' | 'ESCALATE';
+export interface CrmDuplicateCandidate { customerCode: string; name: string; reasons: CrmDuplicateReason[] }
+export interface CrmDuplicateReview { id: string; decision: CrmDuplicateDecision; customerCode: string | null; rationale: string; reviewerEmail: string; reviewedAt: string; current: boolean }
+export interface CrmDuplicateQueueItem { id: string; number: string; displayName: string; status: CrmLeadStatus; reviewState: 'NOT_REVIEWED' | 'STALE' | 'ESCALATED' }
+export interface CrmDuplicateCase {
+  lead: { id: string; number: string; displayName: string; status: CrmLeadStatus; version: number };
+  contacts: { displayName: string; email: string; phone: string }[];
+  candidates: CrmDuplicateCandidate[]; truncated: boolean; digest: string; review: CrmDuplicateReview | null;
+}
 export interface CrmOwner { id: string; email: string; role: string }
 export interface CrmHistoryEntry { version: number; action: string; actorEmail: string | null; occurredAt: string; snapshot: unknown }
 export interface CrmPage<T> { items: T[]; total: number; page: number; pageSize: number }
+
+export const crmWinReasons = ['FIT_VALUE', 'EXISTING_RELATIONSHIP', 'OTHER'] as const;
+export const crmLossReasons = ['PRICE', 'NO_FIT', 'TIMING', 'COMPETITOR', 'OTHER'] as const;
+export const crmOpportunityStages = ['OPEN', 'WON', 'LOST'] as const;
+const money = z.string().trim().regex(/^\d{1,12}(\.\d{1,2})?$/, 'Use an amount such as 1500 or 1500.50 (INR, up to 2 decimals).');
+const opportunityFields = z.object({
+  description: plain(3, 300),
+  expectedCloseDate: z.iso.date(),
+  estimatedValue: money.nullable().default(null)
+}).strict();
+export const crmOpportunityCreateInput = opportunityFields.extend({
+  ownerId: uuid.optional(),
+  link: z.union([z.object({ leadId: uuid }).strict(), z.object({ customerCode }).strict()])
+}).strict();
+export const crmOpportunityUpdateInput = opportunityFields.extend({ version }).strict();
+const outcome = <T extends readonly [string, ...string[]]>(reasons: T) => z.object({ version, reason: z.enum(reasons), note: plain(0, 500).default('') }).strict()
+  .refine(value => value.reason !== 'OTHER' || value.note.length >= 3, { path: ['note'], message: 'Explain the reason when you choose Other.' });
+export const crmWinInput = outcome(crmWinReasons);
+export const crmLoseInput = outcome(crmLossReasons);
+export const crmOpportunityQuery = z.object({
+  page, search: plain(0, 100).default(''), stage: z.enum(['ALL', ...crmOpportunityStages]).default('ALL')
+}).strict();
+export type CrmWinReason = typeof crmWinReasons[number];
+export type CrmLossReason = typeof crmLossReasons[number];
+export type CrmOpportunityStage = typeof crmOpportunityStages[number];
+export type CrmOpportunityCreateInput = z.input<typeof crmOpportunityCreateInput>;
+export type CrmOpportunityUpdateInput = z.input<typeof crmOpportunityUpdateInput>;
+export type CrmWinInput = z.input<typeof crmWinInput>;
+export type CrmLoseInput = z.input<typeof crmLoseInput>;
+export type CrmOpportunityQuery = z.input<typeof crmOpportunityQuery>;
+/** An estimate in INR for forecasting only. It is not booked revenue, an order or an invoice. */
+export interface CrmOpportunity {
+  id: string; number: string; description: string;
+  leadId: string | null; leadNumber: string | null; leadName: string | null; customerCode: string | null; customerName: string | null;
+  ownerId: string; ownerEmail: string; ownerEligible: boolean;
+  expectedCloseDate: string; estimatedValue: string | null; currency: 'INR';
+  stage: CrmOpportunityStage; outcomeReason: string | null; outcomeNote: string;
+  version: number; createdAt: string; updatedAt: string;
+}
+
+export const crmActivityTypes = ['TASK', 'CALL', 'MEETING', 'NOTE'] as const;
+export const crmActivityStates = ['OPEN', 'COMPLETED', 'CANCELLED'] as const;
+const activityFields = z.object({
+  type: z.enum(crmActivityTypes),
+  subject: plain(3, 160),
+  notes: plain(0, 500).default(''),
+  dueDate: z.iso.date()
+}).strict();
+export const crmActivityCreateInput = activityFields.extend({
+  assigneeId: uuid.optional(),
+  link: z.union([z.object({ leadId: uuid }).strict(), z.object({ opportunityId: uuid }).strict()])
+}).strict();
+export const crmActivityUpdateInput = activityFields.extend({ version }).strict();
+export const crmActivityCompleteInput = z.object({ version, note: plain(0, 500).default('') }).strict();
+export const crmActivityReassignInput = z.object({ version, assigneeId: uuid, reason: plain(3, 500) }).strict();
+export const crmActivityQuery = z.object({
+  page, view: z.enum(['ALL', 'UPCOMING', 'OVERDUE', 'COMPLETED', 'CANCELLED']).default('UPCOMING'),
+  mine: z.enum(['true', 'false']).default('false'), search: plain(0, 100).default('')
+}).strict();
+export type CrmActivityType = typeof crmActivityTypes[number];
+export type CrmActivityState = typeof crmActivityStates[number];
+export type CrmActivityCreateInput = z.input<typeof crmActivityCreateInput>;
+export type CrmActivityUpdateInput = z.input<typeof crmActivityUpdateInput>;
+export type CrmActivityCompleteInput = z.input<typeof crmActivityCompleteInput>;
+export type CrmActivityReassignInput = z.input<typeof crmActivityReassignInput>;
+export type CrmActivityQuery = z.input<typeof crmActivityQuery>;
+export interface CrmActivity {
+  id: string; number: string; type: CrmActivityType; subject: string; notes: string;
+  leadId: string | null; leadNumber: string | null; opportunityId: string | null; opportunityNumber: string | null; linkedName: string;
+  assigneeId: string; assigneeEmail: string; assigneeEligible: boolean;
+  dueDate: string; state: CrmActivityState; overdue: boolean; closeNote: string; closedAt: string | null;
+  version: number; createdAt: string; updatedAt: string;
+}
+export interface CrmActivityPage extends CrmPage<CrmActivity> { today: string; timezone: string }
 
 export interface CrmAPI {
   crmOwners(): Promise<Result<CrmOwner[]>>;
@@ -119,6 +210,26 @@ export interface CrmAPI {
   crmDisqualifyLead(id: string, input: CrmReasonInput, key: string): Promise<Result<CrmLead>>;
   crmReopenLead(id: string, input: CrmReasonInput, key: string): Promise<Result<CrmLead>>;
   crmTransferLead(id: string, input: CrmTransferInput, key: string): Promise<Result<CrmLead>>;
+  crmDuplicateQueue(page: number): Promise<Result<CrmPage<CrmDuplicateQueueItem>>>;
+  crmDuplicateCase(leadId: string): Promise<Result<CrmDuplicateCase>>;
+  crmDuplicateDecide(leadId: string, input: CrmDuplicateDecisionInput, key: string): Promise<Result<CrmDuplicateCase>>;
+  crmListOpportunities(query: CrmOpportunityQuery): Promise<Result<CrmPage<CrmOpportunity>>>;
+  crmGetOpportunity(id: string): Promise<Result<CrmOpportunity>>;
+  crmOpportunityHistory(id: string): Promise<Result<CrmHistoryEntry[]>>;
+  crmCreateOpportunity(input: CrmOpportunityCreateInput, key: string): Promise<Result<CrmOpportunity>>;
+  crmUpdateOpportunity(id: string, input: CrmOpportunityUpdateInput, key: string): Promise<Result<CrmOpportunity>>;
+  crmWinOpportunity(id: string, input: CrmWinInput, key: string): Promise<Result<CrmOpportunity>>;
+  crmLoseOpportunity(id: string, input: CrmLoseInput, key: string): Promise<Result<CrmOpportunity>>;
+  crmReopenOpportunity(id: string, input: CrmReasonInput, key: string): Promise<Result<CrmOpportunity>>;
+  crmTransferOpportunity(id: string, input: CrmTransferInput, key: string): Promise<Result<CrmOpportunity>>;
+  crmListActivities(query: CrmActivityQuery): Promise<Result<CrmActivityPage>>;
+  crmGetActivity(id: string): Promise<Result<CrmActivity>>;
+  crmActivityHistory(id: string): Promise<Result<CrmHistoryEntry[]>>;
+  crmCreateActivity(input: CrmActivityCreateInput, key: string): Promise<Result<CrmActivity>>;
+  crmUpdateActivity(id: string, input: CrmActivityUpdateInput, key: string): Promise<Result<CrmActivity>>;
+  crmCompleteActivity(id: string, input: CrmActivityCompleteInput, key: string): Promise<Result<CrmActivity>>;
+  crmCancelActivity(id: string, input: CrmReasonInput, key: string): Promise<Result<CrmActivity>>;
+  crmReassignActivity(id: string, input: CrmActivityReassignInput, key: string): Promise<Result<CrmActivity>>;
   crmListContacts(query: CrmContactQuery): Promise<Result<CrmPage<CrmContact>>>;
   crmGetContact(id: string): Promise<Result<CrmContact>>;
   crmContactHistory(id: string): Promise<Result<CrmHistoryEntry[]>>;

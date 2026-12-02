@@ -30,7 +30,9 @@ export const updateUserInput = z.object({ role: roleInput, active: z.boolean() }
 export type Role = z.infer<typeof roleInput>;
 export type Permission = 'customers.read' | 'customers.create' | 'users.manage' | 'audit.read' | 'masters.read' | 'masters.manage' | 'masters.history' | 'requests.read' | 'requests.read.all' | 'requests.create' | 'requests.decide' | 'books.read' | 'books.setup' | 'books.manage' | 'journals.post' | 'inventory.manage' | 'inventory.read' | 'orders.read' | 'orders.manage' | 'receipts.manage' | 'payables.read' | 'payables.manage' | 'invoice.resolve' | 'payments.read' | 'payments.manage' | 'payments.decide' | 'receivables.manage' | 'tax.manage' | 'imports.manage' | 'privacy.manage'
   | 'crm.leads.read' | 'crm.leads.read.all' | 'crm.leads.manage' | 'crm.leads.assign' | 'crm.leads.reopen'
-  | 'crm.contacts.read' | 'crm.contacts.read.all' | 'crm.contacts.manage' | 'crm.contacts.link';
+  | 'crm.contacts.read' | 'crm.contacts.read.all' | 'crm.contacts.manage' | 'crm.contacts.link' | 'crm.duplicates.review'
+  | 'crm.opportunities.read' | 'crm.opportunities.read.all' | 'crm.opportunities.manage' | 'crm.opportunities.customer' | 'crm.opportunities.reopen'
+  | 'crm.activities.read' | 'crm.activities.read.all' | 'crm.activities.manage';
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   admin: ['imports.manage','privacy.manage','customers.read', 'customers.create', 'users.manage', 'audit.read', 'masters.read', 'masters.manage', 'masters.history', 'requests.read', 'requests.read.all', 'requests.create','books.read','books.setup','inventory.read','orders.read','payables.read','payments.read'],
   reader: ['customers.read'], identity_admin: ['users.manage'],
@@ -41,9 +43,9 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
   accountant:['masters.read','books.read','books.manage','journals.post','inventory.read','orders.read','payables.read','payables.manage','payments.read','payments.manage','receivables.manage','tax.manage'],
   inventory_manager:['masters.read','inventory.read','inventory.manage','orders.read','receipts.manage'],
   // CRM roles (CRM-01 decisions, 2 Dec 2026). Existing roles intentionally receive no CRM access.
-  sales_representative:['crm.leads.read','crm.leads.manage','crm.contacts.read','crm.contacts.manage'],
-  sales_manager:['crm.leads.read','crm.leads.read.all','crm.leads.manage','crm.leads.assign','crm.leads.reopen','crm.contacts.read','crm.contacts.read.all','crm.contacts.manage'],
-  customer_data_steward:['crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.contacts.link','customers.read','masters.read']
+  sales_representative:['crm.leads.read','crm.leads.manage','crm.contacts.read','crm.contacts.manage','crm.opportunities.read','crm.opportunities.manage','crm.activities.read','crm.activities.manage'],
+  sales_manager:['crm.leads.read','crm.leads.read.all','crm.leads.manage','crm.leads.assign','crm.leads.reopen','crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.opportunities.read','crm.opportunities.read.all','crm.opportunities.manage','crm.opportunities.customer','crm.opportunities.reopen','crm.activities.read','crm.activities.read.all','crm.activities.manage'],
+  customer_data_steward:['crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.contacts.link','crm.duplicates.review','customers.read','masters.read']
 };
 export interface RecoveryCase { id: string; email: string; status: 'PENDING' | 'ISSUED'; requestedBy: string; approvedBy: string | null; createdAt: string; expiresAt: string | null }
 export interface SetupStatus { setupRequired: boolean }

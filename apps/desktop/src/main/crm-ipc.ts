@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
-  crmLeadCreateInput, crmLeadUpdateInput, crmLeadAddContactInput, crmLeadRemoveContactInput, crmQualifyInput, crmReasonInput, crmTransferInput,
+  crmLeadCreateInput, crmLeadUpdateInput, crmLeadAddContactInput, crmLeadRemoveContactInput, crmQualifyInput, crmReasonInput, crmTransferInput, crmDuplicateDecisionInput,
+  crmOpportunityCreateInput, crmOpportunityUpdateInput, crmWinInput, crmLoseInput, crmOpportunityQuery,
+  crmActivityCreateInput, crmActivityUpdateInput, crmActivityCompleteInput, crmActivityReassignInput, crmActivityQuery,
   crmContactCreateInput, crmContactUpdateInput, crmContactLinkInput, crmLeadQuery, crmContactQuery
 } from '@erp/contracts';
 import type { ApiClient } from './api-client';
@@ -25,6 +27,26 @@ export function registerCrmIPC(handle: Register, api: ApiClient) {
   register('crmDisqualifyLead', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmDisqualifyLead(id, input, key));
   register('crmReopenLead', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmReopenLead(id, input, key));
   register('crmTransferLead', z.tuple([uuid, crmTransferInput, uuid]), (id, input, key) => api.crmTransferLead(id, input, key));
+  register('crmDuplicateQueue', z.tuple([z.number().int().min(1).max(100000)]), page => api.crmDuplicateQueue(page));
+  register('crmDuplicateCase', z.tuple([uuid]), id => api.crmDuplicateCase(id));
+  register('crmDuplicateDecide', z.tuple([uuid, crmDuplicateDecisionInput, uuid]), (id, input, key) => api.crmDuplicateDecide(id, input, key));
+  register('crmListOpportunities', z.tuple([crmOpportunityQuery]), query => api.crmListOpportunities(query));
+  register('crmGetOpportunity', z.tuple([uuid]), id => api.crmGetOpportunity(id));
+  register('crmOpportunityHistory', z.tuple([uuid]), id => api.crmOpportunityHistory(id));
+  register('crmCreateOpportunity', z.tuple([crmOpportunityCreateInput, uuid]), (input, key) => api.crmCreateOpportunity(input, key));
+  register('crmUpdateOpportunity', z.tuple([uuid, crmOpportunityUpdateInput, uuid]), (id, input, key) => api.crmUpdateOpportunity(id, input, key));
+  register('crmWinOpportunity', z.tuple([uuid, crmWinInput, uuid]), (id, input, key) => api.crmWinOpportunity(id, input, key));
+  register('crmLoseOpportunity', z.tuple([uuid, crmLoseInput, uuid]), (id, input, key) => api.crmLoseOpportunity(id, input, key));
+  register('crmReopenOpportunity', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmReopenOpportunity(id, input, key));
+  register('crmTransferOpportunity', z.tuple([uuid, crmTransferInput, uuid]), (id, input, key) => api.crmTransferOpportunity(id, input, key));
+  register('crmListActivities', z.tuple([crmActivityQuery]), query => api.crmListActivities(query));
+  register('crmGetActivity', z.tuple([uuid]), id => api.crmGetActivity(id));
+  register('crmActivityHistory', z.tuple([uuid]), id => api.crmActivityHistory(id));
+  register('crmCreateActivity', z.tuple([crmActivityCreateInput, uuid]), (input, key) => api.crmCreateActivity(input, key));
+  register('crmUpdateActivity', z.tuple([uuid, crmActivityUpdateInput, uuid]), (id, input, key) => api.crmUpdateActivity(id, input, key));
+  register('crmCompleteActivity', z.tuple([uuid, crmActivityCompleteInput, uuid]), (id, input, key) => api.crmCompleteActivity(id, input, key));
+  register('crmCancelActivity', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmCancelActivity(id, input, key));
+  register('crmReassignActivity', z.tuple([uuid, crmActivityReassignInput, uuid]), (id, input, key) => api.crmReassignActivity(id, input, key));
   register('crmListContacts', z.tuple([crmContactQuery]), query => api.crmListContacts(query));
   register('crmGetContact', z.tuple([uuid]), id => api.crmGetContact(id));
   register('crmContactHistory', z.tuple([uuid]), id => api.crmContactHistory(id));

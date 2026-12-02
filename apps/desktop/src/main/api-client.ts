@@ -34,6 +34,26 @@ export class ApiClient implements BooksAPI {
   crmDisqualifyLead(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/disqualify`,'POST',input,key);}
   crmReopenLead(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/reopen`,'POST',input,key);}
   crmTransferLead(id:string,input:C.CrmTransferInput,key:string){return this.request<C.CrmLead>(`/crm/leads/${id}/transfer`,'POST',input,key);}
+  crmDuplicateQueue(page:number){return this.request<C.CrmPage<C.CrmDuplicateQueueItem>>(`/crm/duplicates?page=${page}`);}
+  crmDuplicateCase(leadId:string){return this.request<C.CrmDuplicateCase>(`/crm/duplicates/${leadId}`);}
+  crmDuplicateDecide(leadId:string,input:C.CrmDuplicateDecisionInput,key:string){return this.request<C.CrmDuplicateCase>(`/crm/duplicates/${leadId}/decision`,'POST',input,key);}
+  crmListOpportunities(query:C.CrmOpportunityQuery){return this.request<C.CrmPage<C.CrmOpportunity>>(`/crm/opportunities?${this.crmQuery(query)}`);}
+  crmGetOpportunity(id:string){return this.request<C.CrmOpportunity>(`/crm/opportunities/${id}`);}
+  crmOpportunityHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/opportunities/${id}/history`);}
+  crmCreateOpportunity(input:C.CrmOpportunityCreateInput,key:string){return this.request<C.CrmOpportunity>('/crm/opportunities','POST',input,key);}
+  crmUpdateOpportunity(id:string,input:C.CrmOpportunityUpdateInput,key:string){return this.request<C.CrmOpportunity>(`/crm/opportunities/${id}`,'PATCH',input,key);}
+  crmWinOpportunity(id:string,input:C.CrmWinInput,key:string){return this.request<C.CrmOpportunity>(`/crm/opportunities/${id}/win`,'POST',input,key);}
+  crmLoseOpportunity(id:string,input:C.CrmLoseInput,key:string){return this.request<C.CrmOpportunity>(`/crm/opportunities/${id}/lose`,'POST',input,key);}
+  crmReopenOpportunity(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmOpportunity>(`/crm/opportunities/${id}/reopen`,'POST',input,key);}
+  crmTransferOpportunity(id:string,input:C.CrmTransferInput,key:string){return this.request<C.CrmOpportunity>(`/crm/opportunities/${id}/transfer`,'POST',input,key);}
+  crmListActivities(query:C.CrmActivityQuery){return this.request<C.CrmActivityPage>(`/crm/activities?${this.crmQuery(query)}`);}
+  crmGetActivity(id:string){return this.request<C.CrmActivity>(`/crm/activities/${id}`);}
+  crmActivityHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/activities/${id}/history`);}
+  crmCreateActivity(input:C.CrmActivityCreateInput,key:string){return this.request<C.CrmActivity>('/crm/activities','POST',input,key);}
+  crmUpdateActivity(id:string,input:C.CrmActivityUpdateInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}`,'PATCH',input,key);}
+  crmCompleteActivity(id:string,input:C.CrmActivityCompleteInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}/complete`,'POST',input,key);}
+  crmCancelActivity(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}/cancel`,'POST',input,key);}
+  crmReassignActivity(id:string,input:C.CrmActivityReassignInput,key:string){return this.request<C.CrmActivity>(`/crm/activities/${id}/reassign`,'POST',input,key);}
   crmListContacts(query:C.CrmContactQuery){return this.request<C.CrmPage<C.CrmContact>>(`/crm/contacts?${this.crmQuery(query)}`);}
   crmGetContact(id:string){return this.request<C.CrmContact>(`/crm/contacts/${id}`);}
   crmContactHistory(id:string){return this.request<C.CrmHistoryEntry[]>(`/crm/contacts/${id}/history`);}
