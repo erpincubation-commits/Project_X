@@ -7,7 +7,7 @@ export async function crmDesktopFlow({admin,client,pool,root}) {
  // Administrators get no access to leads, contacts, opportunities or activities; they see only conversion requests.
  await admin.getByRole('button',{name:'CRM',exact:true}).click();
  await admin.getByRole('heading',{name:'Conversion requests',exact:true}).waitFor();
- for(const name of ['Leads','Opportunities','Activities','Contacts','Duplicate review']) assert.equal(await admin.getByRole('button',{name,exact:true}).count(),0,`administrators have no ${name} section`);
+ for(const name of ['Leads','Opportunities','Activities','Contacts','Duplicate review','Import']) assert.equal(await admin.getByRole('button',{name,exact:true}).count(),0,`administrators have no ${name} section`);
  await admin.getByRole('button',{name:'Customers',exact:true}).click();
  if(await admin.getByLabel('New user email',{exact:true}).count()===0) await admin.getByRole('button',{name:'Account security and access',exact:true}).click();
  for(const role of ['sales_representative','sales_manager']){
@@ -156,5 +156,38 @@ export async function crmDesktopFlow({admin,client,pool,root}) {
  await manager.getByRole('button',{name:'View won opportunities',exact:true}).click();
  await manager.getByText(/^Showing: opportunities won /).waitFor();
  await manager.getByRole('cell',{name:/^OPP-\d+$/}).first().waitFor();
+ assert.equal(await financeRows(),financeBefore);
+ // CRM-12: the steward previews a synthetic CSV and commits it; the file is cleared and nothing financial is created.
+ await steward.getByRole('button',{name:'Import',exact:true}).click();
+ await steward.getByRole('heading',{name:'Preview a CSV file',exact:true}).waitFor();
+ await steward.getByLabel('CSV file',{exact:true}).setInputFiles({name:'leads.csv',mimeType:'text/csv',buffer:Buffer.from('leadName,nextAction,contactName,ownerEmail\nImported Sample,call back,Ira Sample,sales_representative@smoke.test\n')});
+ await steward.getByRole('button',{name:'Preview file',exact:true}).click();
+ await steward.getByRole('heading',{name:'Review: 1 rows, 0 errors, 0 possible duplicates',exact:true}).waitFor();
+ await verifyAccessibility(steward,'crm-import',root);
+ await steward.getByLabel('I reviewed these rows and want to create all of them').check();
+ await steward.getByRole('button',{name:'Commit import',exact:true}).click();
+ await steward.getByText('Imported 1 leads. No customer was created or changed.',{exact:true}).waitFor();
+ await steward.getByRole('cell',{name:'Imported',exact:true}).waitFor();
+ assert.equal((await pool.query("SELECT count(*) FROM erp_crm_leads WHERE display_name='Imported Sample' AND status='NEW'")).rows[0].count,'1');
+ assert.equal(await financeRows(),financeBefore);
+ // CRM-13: an administrator finds a synthetic contact for a verified request and restricts it; CRM users see it hidden and locked.
+ await admin.getByRole('button',{name:'Operations & privacy',exact:true}).click();
+ await admin.getByRole('button',{name:'Privacy requests',exact:true}).click();
+ await admin.getByLabel('Email, phone, name or lead number',{exact:true}).fill('Ira Sample');
+ await admin.getByLabel('Request ticket reference',{exact:true}).fill('SYNTHETIC-CRM-VERIFIED');
+ await admin.getByRole('button',{name:'Search CRM records',exact:true}).click();
+ await admin.getByRole('button',{name:/^Use Ira Sample/}).click();
+ await admin.getByLabel('Request type',{exact:true}).selectOption('RESTRICTION');
+ await verifyAccessibility(admin,'privacy-crm-search',root);
+ await admin.getByRole('button',{name:'Open verified request',exact:true}).click();
+ await admin.getByLabel('Decision',{exact:true}).selectOption('RESTRICT');
+ await admin.getByLabel('Authorised decision / retention reason ticket').fill('SYNTHETIC-RESTRICT');
+ await admin.getByRole('button',{name:'Record privacy decision',exact:true}).click();
+ await admin.getByText('Privacy decision recorded.',{exact:true}).waitFor();
+ await steward.getByRole('button',{name:'Contacts',exact:true}).click();
+ await steward.getByRole('button',{name:'Open Ira Sample',exact:true}).click();
+ await steward.getByText(/^Privacy restriction: this contact/).waitFor();
+ assert.equal(await steward.getByRole('button',{name:'Save contact',exact:true}).count(),0);
+ await verifyAccessibility(steward,'crm-restricted-contact',root);
  assert.equal(await financeRows(),financeBefore);
 }

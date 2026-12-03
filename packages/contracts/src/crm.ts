@@ -96,6 +96,8 @@ export type CrmContactQuery = z.input<typeof crmContactQuery>;
 
 export interface CrmContactSummary { id: string; displayName: string; jobTitle: string; active: boolean }
 export interface CrmContact extends CrmContactSummary {
+  /** CRM-13: restricted records hide their own details and refuse changes. */
+  privacyRestricted: boolean;
   email: string; phone: string; addresses: CrmAddress[]; version: number; createdAt: string; updatedAt: string;
   /** Leads visible to the caller only. */
   leads: { id: string; number: string; displayName: string; status: CrmLeadStatus }[];
@@ -106,7 +108,7 @@ export interface CrmLead {
   id: string; number: string; displayName: string; source: CrmSource | null;
   ownerId: string; ownerEmail: string; ownerEligible: boolean;
   nextAction: string; nextActionDue: string | null; businessNeed: string;
-  identityConfirmed: boolean; status: CrmLeadStatus; statusReason: string | null; qualifiedAt: string | null; customerCode: string | null;
+  identityConfirmed: boolean; privacyRestricted: boolean; status: CrmLeadStatus; statusReason: string | null; qualifiedAt: string | null; customerCode: string | null;
   version: number; createdAt: string; updatedAt: string;
   contacts: CrmContactSummary[];
 }
@@ -121,6 +123,7 @@ export interface CrmDuplicateCase {
   candidates: CrmDuplicateCandidate[]; truncated: boolean; digest: string; review: CrmDuplicateReview | null;
 }
 export interface CrmOwner { id: string; email: string; role: string }
+/** The snapshot is null while a related contact or lead is under a privacy restriction. */
 export interface CrmHistoryEntry { version: number; action: string; actorEmail: string | null; occurredAt: string; snapshot: unknown }
 export interface CrmPage<T> { items: T[]; total: number; page: number; pageSize: number }
 
@@ -278,7 +281,47 @@ export interface CrmPipeline {
   activities: { open: number; overdue: number; dueNext7Days: number; completedInPeriod: number; cancelledInPeriod: number; overdueByAssignee: { assigneeId: string; assigneeEmail: string; count: number }[] };
 }
 
+// CRM-12: reviewed CSV import of leads or contacts. All-or-nothing; it creates new records only and never links by matching.
+export const crmImportKinds = ['LEAD', 'CONTACT'] as const;
+export const crmImportMaxRows = 100;
+export const crmImportMaxBytes = 65536;
+export const crmImportColumns = {
+  LEAD: { required: ['leadName', 'nextAction', 'contactName'], optional: ['source', 'ownerEmail', 'nextActionDue', 'businessNeed', 'jobTitle', 'email', 'phone'] },
+  CONTACT: { required: ['contactName'], optional: ['jobTitle', 'email', 'phone', 'customerCode', 'supplierCode'] }
+} as const;
+export const crmImportPreviewInput = z.object({
+  kind: z.enum(crmImportKinds),
+  fileText: z.string().min(1).max(crmImportMaxBytes).refine(value => new TextEncoder().encode(value).length <= crmImportMaxBytes, 'The file is larger than 64 KiB.'),
+  defaultOwnerId: uuid.nullable().default(null),
+  defaultSource: crmSource.nullable().default(null)
+}).strict();
+export const crmImportCommitInput = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), reviewed: z.literal(true), acknowledgeCandidates: z.boolean().default(false) }).strict();
+export const crmImportQuery = z.object({ page }).strict();
+export type CrmImportKind = typeof crmImportKinds[number];
+export type CrmImportPreviewInput = z.input<typeof crmImportPreviewInput>;
+export type CrmImportCommitInput = z.input<typeof crmImportCommitInput>;
+/** Row 0 refers to the file as a whole. Messages never repeat cell values. */
+export interface CrmImportIssue { row: number; field: string; message: string }
+export type CrmImportWarningCode = 'CUSTOMER_NAME' | 'CONTACT_EMAIL' | 'CONTACT_PHONE' | 'LEAD_NAME' | 'FILE_SHARED';
+export interface CrmImportWarning { row: number; code: CrmImportWarningCode; message: string; customers: { code: string; name: string }[] }
+export interface CrmImportRow {
+  row: number; leadName: string | null; contactName: string; jobTitle: string; email: string; phone: string;
+  ownerEmail: string | null; source: CrmSource | null; nextAction: string | null; nextActionDue: string | null; businessNeed: string | null; party: string | null;
+}
+export interface CrmImportPreview {
+  /** Present only when the file has no errors and can be committed. */
+  id: string | null; digest: string | null; expiresAt: string | null;
+  kind: CrmImportKind; count: number; errors: CrmImportIssue[]; warnings: CrmImportWarning[]; rows: CrmImportRow[];
+}
+export interface CrmImportResult { id: string; kind: CrmImportKind; count: number; records: { row: number; id: string; number: string | null }[] }
+export interface CrmImportBatch { id: string; kind: CrmImportKind; state: 'PREVIEWED' | 'COMMITTED' | 'DISCARDED' | 'EXPIRED'; count: number; warningCount: number; createdAt: string; expiresAt: string; committedAt: string | null }
+
 export interface CrmAPI {
+  crmImportOwners(): Promise<Result<CrmOwner[]>>;
+  crmImportList(page: number): Promise<Result<CrmPage<CrmImportBatch>>>;
+  crmImportPreview(input: CrmImportPreviewInput, key: string): Promise<Result<CrmImportPreview>>;
+  crmImportCommit(id: string, input: CrmImportCommitInput, key: string): Promise<Result<CrmImportResult>>;
+  crmImportDiscard(id: string, key: string): Promise<Result<CrmImportBatch>>;
   crmOwners(): Promise<Result<CrmOwner[]>>;
   crmListLeads(query: CrmLeadQuery): Promise<Result<CrmPage<CrmLead>>>;
   crmGetLead(id: string): Promise<Result<CrmLead>>;

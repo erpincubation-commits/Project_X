@@ -5,7 +5,7 @@ import {
   crmActivityCreateInput, crmActivityUpdateInput, crmActivityCompleteInput, crmActivityReassignInput, crmActivityQuery,
   crmConvertInput, crmConversionRequestInput, crmConversionApproveInput, crmConversionRejectInput,
   crmHandoffCreateInput, crmHandoffAcknowledgeInput, crmHandoffQuery, crmPipelineQuery,
-  crmContactCreateInput, crmContactUpdateInput, crmContactLinkInput, crmLeadQuery, crmContactQuery
+  crmContactCreateInput, crmContactUpdateInput, crmContactLinkInput, crmLeadQuery, crmContactQuery, crmImportPreviewInput, crmImportCommitInput
 } from '@erp/contracts';
 import type { ApiClient } from './api-client';
 
@@ -63,6 +63,11 @@ export function registerCrmIPC(handle: Register, api: ApiClient) {
   register('crmAcknowledgeHandoff', z.tuple([uuid, crmHandoffAcknowledgeInput, uuid]), (id, input, key) => api.crmAcknowledgeHandoff(id, input, key));
   register('crmWithdrawHandoff', z.tuple([uuid, crmReasonInput, uuid]), (id, input, key) => api.crmWithdrawHandoff(id, input, key));
   register('crmPipeline', z.tuple([crmPipelineQuery]), query => api.crmPipeline(query));
+  register('crmImportOwners', z.tuple([]), () => api.crmImportOwners());
+  register('crmImportList', z.tuple([z.number().int().min(1).max(100000)]), page => api.crmImportList(page));
+  register('crmImportPreview', z.tuple([crmImportPreviewInput, uuid]), (input, key) => api.crmImportPreview(input, key));
+  register('crmImportCommit', z.tuple([uuid, crmImportCommitInput, uuid]), (id, input, key) => api.crmImportCommit(id, input, key));
+  register('crmImportDiscard', z.tuple([uuid, uuid]), (id, key) => api.crmImportDiscard(id, key));
   register('crmListContacts', z.tuple([crmContactQuery]), query => api.crmListContacts(query));
   register('crmGetContact', z.tuple([uuid]), id => api.crmGetContact(id));
   register('crmContactHistory', z.tuple([uuid]), id => api.crmContactHistory(id));

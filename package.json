@@ -48,10 +48,13 @@
     "backup:key": "node tools/recovery.mjs key",
     "db:backup": "node tools/recovery.mjs backup",
     "db:restore": "node tools/recovery.mjs restore",
+    "ops:privacy-register": "node tools/privacy-register.mjs",
     "ops:cleanup": "node tools/maintenance.mjs",
     "security:check": "node tools/security-check.mjs",
     "security:dependencies": "npm audit --omit=dev --audit-level=high --cache .npm-cache",
     "test:load": "npm run build:server && node tools/load-test.mjs",
+    "test:load:crm": "npm run build:server && node tools/crm-load-test.mjs",
+    "release:crm-rehearsal": "npm run build:server && node tools/crm-release-rehearsal.mjs",
     "test:recovery": "npm run build:server && node tools/recovery-test.mjs",
     "test:accessibility": "npm run build && node tools/isolated-tests.mjs accessibility"
   },

@@ -67,6 +67,11 @@ export class ApiClient implements BooksAPI {
   crmCreateHandoff(input:C.CrmHandoffCreateInput,key:string){return this.request<C.CrmHandoff>('/crm/handoffs','POST',input,key);}
   crmAcknowledgeHandoff(id:string,input:C.CrmHandoffAcknowledgeInput,key:string){return this.request<C.CrmHandoff>(`/crm/handoffs/${id}/acknowledge`,'POST',input,key);}
   crmWithdrawHandoff(id:string,input:C.CrmReasonInput,key:string){return this.request<C.CrmHandoff>(`/crm/handoffs/${id}/withdraw`,'POST',input,key);}
+  crmImportOwners(){return this.request<C.CrmOwner[]>('/crm/imports/owners');}
+  crmImportList(page:number){return this.request<C.CrmPage<C.CrmImportBatch>>(`/crm/imports?page=${page}`);}
+  crmImportPreview(input:C.CrmImportPreviewInput,key:string){return this.request<C.CrmImportPreview>('/crm/imports/preview','POST',input,key);}
+  crmImportCommit(id:string,input:C.CrmImportCommitInput,key:string){return this.request<C.CrmImportResult>(`/crm/imports/${id}/commit`,'POST',input,key);}
+  crmImportDiscard(id:string,key:string){return this.request<C.CrmImportBatch>(`/crm/imports/${id}/discard`,'POST',{},key);}
   crmPipeline(query:C.CrmPipelineQuery){return this.request<C.CrmPipeline>(`/crm/pipeline?${this.crmQuery(query)}`);}
   crmListContacts(query:C.CrmContactQuery){return this.request<C.CrmPage<C.CrmContact>>(`/crm/contacts?${this.crmQuery(query)}`);}
   crmGetContact(id:string){return this.request<C.CrmContact>(`/crm/contacts/${id}`);}
@@ -266,6 +271,7 @@ export class ApiClient implements BooksAPI {
   tradeHistory(...[kind,id]:Parameters<C.TradeAPI['tradeHistory']>){return this.request<C.RecordHistory[]>(`/trade/history/${kind}/${id}`);}
   previewImport(...[input,key]:Parameters<C.OperationsAPI['previewImport']>){return this.request<C.ImportPreview>('/operations/imports/preview','POST',input,key);}
   commitImport(...[id,input,key]:Parameters<C.OperationsAPI['commitImport']>){return this.request<C.ImportResult>(`/operations/imports/${id}/commit`,'POST',input,key);}
+  findPrivacyCrmSubjects(input:Parameters<C.OperationsAPI['findPrivacyCrmSubjects']>[0]){return this.request<C.PrivacyCrmMatches>('/operations/privacy/crm-matches','POST',input);}
   listPrivacyCases(page:number){return this.request<{items:C.PrivacyCase[];page:number}>(`/operations/privacy?page=${page}`);}
   createPrivacyCase(...[input,key]:Parameters<C.OperationsAPI['createPrivacyCase']>){return this.request<C.PrivacyCase>('/operations/privacy','POST',input,key);}
   privacyAction(...[id,input,key]:Parameters<C.OperationsAPI['privacyAction']>){return this.request<C.PrivacyCase>(`/operations/privacy/${id}/action`,'POST',input,key);}

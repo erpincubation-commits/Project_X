@@ -22,9 +22,15 @@ Run the dry run, correct row-level errors and inspect the normalized values/defa
 
 Check the review confirmation and commit. The server rechecks access, ownership, expiry, digest and supplier duplicates and inserts **all rows in one transaction**, including individual audit entries and supplier/item history. A concurrent supplier match without a review reference or a duplicate code causes the entire batch to roll back. A reviewed supplier match stores the reference and matched supplier codes in immutable history and audit, which can appear in a supplier access extract; do not put personal or bank details in the reference. Repeating a commit with the same idempotency key/data returns the original result; a changed payload under the same key conflicts. A committed batch cannot create its records again even with another key. The preview's raw rows are removed on commit; expired unused previews are removed by `ops:cleanup -- --apply`.
 
-Imports create new masters only. They do not update existing records, ingest CSV/Excel, import users/passwords, post journals/opening balances, approve documents or bypass financial workflows. Map legacy data to these JSON templates outside the ERP, validate totals, then use the existing reviewed financial entry/approval workflows for opening values. Customer imports have audit entries; customer editing/history remains outside this feature.
+Imports create new masters only. They do not update existing records, ingest CSV/Excel (CRM leads and contacts have the separate CSV import below), import users/passwords, post journals/opening balances, approve documents or bypass financial workflows. Map legacy data to these JSON templates outside the ERP, validate totals, then use the existing reviewed financial entry/approval workflows for opening values. Customer imports have audit entries; customer editing/history remains outside this feature.
 
 API routes: `POST /api/v1/operations/imports/preview` (`{kind,rows}`), then `POST /api/v1/operations/imports/:id/commit` (`{digest}`). Both require `Idempotency-Key: <UUID>`. Preserve a pending key after network failure; use a new preview when an expired or changed source needs review.
+
+## CRM lead and contact import
+
+Reviewed 3 December 2026 (schema 24). Customer-data stewards import leads or contacts under **CRM → Import**; the file contract, duplicate rules and steps are in the [user guide](USER_GUIDE.md#import-leads-and-contacts). It is separate from master imports. API routes under `/api/v1/crm/imports` (all require `crm.imports.manage`): `GET` (own batches), `GET /owners`, `POST /preview` (`{kind,fileText,defaultOwnerId,defaultSource}`, body at most 160 KiB), `POST /:id/commit` (`{digest,reviewed:true,acknowledgeCandidates}`) and `POST /:id/discard`; writes require `Idempotency-Key`.
+
+Personal-data handling: parsed rows are held in `erp_crm_import_batches.staged` only while a preview is pending (30 minutes) and are emptied on commit, discard or expiry; a database constraint prevents other states from keeping them. Retry records and audit events hold digests, IDs and counts, and validation messages do not repeat cell values. `ops:cleanup -- --apply` expires and removes uncommitted batches and old CRM preview retry records. Committed batch records keep digests and created record IDs. Imported contacts and leads are ordinary CRM records with `imported` history entries. CRM contacts and leads are covered by the privacy-case tools from schema 25 (see [CRM subjects](#crm-privacy-subjects)); no retention period has been approved, so import synthetic data only. Source files and backups remain the operator's responsibility.
 
 ## Privacy request workflow
 
@@ -50,6 +56,10 @@ Customer restriction/erasure requires a reviewed manual plan because the current
 Maintain the case/deletion register independently of database backups. On recovery, replay post-backup restrictions/minimisations before admitting users. Control and expire exported extracts and archived backups through the organisation's retention policy. These are technical support workflows, **not certification of GDPR compliance**. The controller remains responsible for identity checks, lawful basis, responses, retention, processor arrangements and incident assessment.
 
 Legal context: the [European Commission's individual-rights guidance](https://commission.europa.eu/law/law-topic/data-protection/information-individuals_en) explains access, the usual one-month response period and exceptions to erasure. Review disclosure and retention decisions against [GDPR Articles 12–19](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/), including safeguards for other people's rights.
+
+## CRM privacy subjects
+
+Reviewed 3 December 2026 (schema 25). `crm_contact` and `crm_lead` are privacy-case subject types. `POST /api/v1/operations/privacy/crm-matches` (`{term,verificationRef}`, `privacy.manage`, `no-store`) returns candidate records without storing the term or results. Existing case, action and export routes apply; the extract adds a `crm` section. Restriction and minimisation behaviour, the field inventory, retained copies and the independent register with `npm run ops:privacy-register -- export|replay` are in the [CRM privacy inventory](CRM_PRIVACY_INVENTORY.md). Restriction is enforced by database triggers (SQLSTATE `ERP01`, reported as a conflict).
 
 ## Planned module data coverage
 

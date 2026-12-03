@@ -21,7 +21,7 @@ test('crm: scoped leads and contacts, qualification lifecycle, versions, retries
       assert.equal(rolePermissions[role].some(permission => permission.startsWith('crm.')), false, role);
     }
     await migrate(pool); await migrate(pool);
-    assert.equal((await pool.query('SELECT max(version) AS v FROM erp_schema_migrations')).rows[0].v, 23);
+    assert.equal((await pool.query('SELECT max(version) AS v FROM erp_schema_migrations')).rows[0].v, 25);
     const people = {};
     for (const [name, role] of Object.entries({ admin: 'admin', auditor: 'auditor', repA: 'sales_representative', repB: 'sales_representative', manager: 'sales_manager', steward: 'customer_data_steward', buyer: 'purchasing' })) {
       const id = randomUUID(), token = randomBytes(32).toString('hex');

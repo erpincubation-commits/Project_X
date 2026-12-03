@@ -16,7 +16,7 @@ type Query = Pick<PoolClient, 'query'>;
 type ContactFields = z.output<typeof crmContactFields>;
 type ContactChoice = z.output<typeof crmLeadContactChoice>;
 type Party = z.output<typeof crmPartyInput>;
-type HistoryKind = 'crm_lead' | 'crm_contact' | 'crm_opportunity' | 'crm_activity' | 'crm_handoff';
+type HistoryKind = 'crm_lead' | 'crm_contact' | 'crm_opportunity' | 'crm_activity' | 'crm_handoff' | 'crm_import';
 type LeadRow = { owner_id: string; status: CrmLead['status']; version: number; business_need: string };
 
 /** Roles whose active accounts may own leads (CRM-01 decision, 2 Dec 2026). */
@@ -24,18 +24,19 @@ export const crmOwnerRoles: readonly Role[] = ['sales_representative', 'sales_ma
 const ownerRoleSql = `('${crmOwnerRoles.join("','")}')`;
 const PAGE_SIZE = 20;
 const leadColumns = `l.id,l.number,l.display_name AS "displayName",l.source,l.owner_id AS "ownerId",o.email AS "ownerEmail",
-  (o.active AND o.role IN ${ownerRoleSql}) AS "ownerEligible",l.next_action AS "nextAction",l.next_action_due::text AS "nextActionDue",
-  l.business_need AS "businessNeed",l.identity_confirmed AS "identityConfirmed",l.status,l.status_reason AS "statusReason",
+  (o.active AND o.role IN ${ownerRoleSql}) AS "ownerEligible",CASE WHEN l.privacy_restricted THEN 'Restricted' ELSE l.next_action END AS "nextAction",l.next_action_due::text AS "nextActionDue",
+  CASE WHEN l.privacy_restricted THEN '' ELSE l.business_need END AS "businessNeed",l.identity_confirmed AS "identityConfirmed",l.privacy_restricted AS "privacyRestricted",l.status,l.status_reason AS "statusReason",
   l.qualified_at AS "qualifiedAt",l.customer_code AS "customerCode",l.version,l.created_at AS "createdAt",l.updated_at AS "updatedAt"`;
-const contactColumns = `c.id,c.display_name AS "displayName",c.job_title AS "jobTitle",c.email,c.phone,c.active,c.version,c.created_at AS "createdAt",c.updated_at AS "updatedAt"`;
+const contactColumns = `c.id,c.display_name AS "displayName",CASE WHEN c.privacy_restricted THEN '' ELSE c.job_title END AS "jobTitle",CASE WHEN c.privacy_restricted THEN '' ELSE c.email END AS email,CASE WHEN c.privacy_restricted THEN '' ELSE c.phone END AS phone,c.privacy_restricted AS "privacyRestricted",c.active,c.version,c.created_at AS "createdAt",c.updated_at AS "updatedAt"`;
 const companyWords = '(ltd|limited|inc|incorporated|llc|plc|corp|corporation|co|pvt|private)';
 /** Same normalisation in SQL and JS: lower case, drop company-form words, non-alphanumerics become single spaces. */
 export const normaliseName = (value: string) => value.toLowerCase().replace(new RegExp(`\\b${companyWords}\\b`, 'g'), ' ').replace(/[^a-z0-9]+/g, ' ').trim();
-const sqlNormalisedName = `btrim(regexp_replace(regexp_replace(lower(name),'\\m${companyWords}\\M',' ','g'),'[^a-z0-9]+',' ','g'))`;
+export const sqlNormalised = (column: string) => `btrim(regexp_replace(regexp_replace(lower(${column}),'\\m${companyWords}\\M',' ','g'),'[^a-z0-9]+',' ','g'))`;
+const sqlNormalisedName = sqlNormalised('name');
 const digitsOnly = (value: string) => value.replace(/\D/g, '');
 const MAX_CANDIDATES = 10;
 const reasonOrder: CrmDuplicateReason[] = ['NAME_EXACT', 'EMAIL_SHARED', 'PHONE_SHARED', 'NAME_SIMILAR'];
-const notFound = { crm_lead: 'Lead not found or unavailable to your account.', crm_contact: 'Contact not found or unavailable to your account.', crm_opportunity: 'Opportunity not found or unavailable to your account.', crm_activity: 'Activity not found or unavailable to your account.', crm_handoff: 'Handoff not found or unavailable to your account.' };
+const notFound = { crm_lead: 'Lead not found or unavailable to your account.', crm_contact: 'Contact not found or unavailable to your account.', crm_opportunity: 'Opportunity not found or unavailable to your account.', crm_activity: 'Activity not found or unavailable to your account.', crm_handoff: 'Handoff not found or unavailable to your account.', crm_import: 'Import preview not found or unavailable to your account.' };
 
 @Injectable()
 export class CrmService {
@@ -67,6 +68,7 @@ export class CrmService {
       });
     } catch (error) {
       const code = (error as { code?: string }).code || '';
+      if (code === 'ERP01') throw new ConflictException('A privacy restriction applies to this record or a related contact or lead, so it cannot be changed. Ask the privacy officer.');
       if (code === '23505') throw new ConflictException('This record or link already exists. Refresh and try again.');
       if (['40P01', '40001'].includes(code)) throw new ConflictException('Another user changed related data. Refresh and retry with the same operation key.');
       throw error;
@@ -110,7 +112,7 @@ export class CrmService {
   }
   private async contact(client: Query, user: User, id: string): Promise<CrmContact> {
     const contact = (await client.query<CrmContact>(`SELECT ${contactColumns} FROM erp_crm_contacts c WHERE c.id=$1`, [id])).rows[0];
-    contact.addresses = (await client.query(`SELECT label,line1,line2,city,region,postal_code AS "postalCode",country_code AS "countryCode" FROM erp_crm_addresses WHERE contact_id=$1 ORDER BY position`, [id])).rows;
+    contact.addresses = contact.privacyRestricted ? [] : (await client.query(`SELECT label,line1,line2,city,region,postal_code AS "postalCode",country_code AS "countryCode" FROM erp_crm_addresses WHERE contact_id=$1 ORDER BY position`, [id])).rows;
     contact.leads = (await client.query(`SELECT l.id,l.number,l.display_name AS "displayName",l.status FROM erp_crm_lead_contacts lc JOIN erp_crm_leads l ON l.id=lc.lead_id
       WHERE lc.contact_id=$2 AND ${this.leadScope(user, 1)} ORDER BY l.created_at DESC,l.id LIMIT 50`, [user.id, id])).rows;
     if (user.permissions.includes('crm.contacts.link')) {
@@ -121,8 +123,20 @@ export class CrmService {
     return contact;
   }
   async historyRows(client: Query, kind: HistoryKind, id: string) {
-    return (await client.query<CrmHistoryEntry>(`SELECT h.version,h.action,u.email AS "actorEmail",h.occurred_at AS "occurredAt",h.snapshot
+    const rows = (await client.query<CrmHistoryEntry>(`SELECT h.version,h.action,u.email AS "actorEmail",h.occurred_at AS "occurredAt",h.snapshot
       FROM erp_record_history h LEFT JOIN erp_users u ON u.id=h.actor_id WHERE h.entity_type=$1 AND h.entity_id=$2 ORDER BY h.id DESC LIMIT 100`, [kind, id])).rows;
+    // Historical snapshots are retained but not shown while a restriction applies to the record or the people on its lead.
+    return (await this.restricted(client, kind, id)) ? rows.map(row => ({ ...row, snapshot: null })) : rows;
+  }
+
+  private async restricted(client: Query, kind: HistoryKind, id: string) {
+    if (kind === 'crm_contact') return !!(await client.query('SELECT 1 FROM erp_crm_contacts WHERE id=$1 AND privacy_restricted', [id])).rowCount;
+    const lead = kind === 'crm_lead' ? '$1::uuid'
+      : kind === 'crm_opportunity' ? '(SELECT lead_id FROM erp_crm_opportunities WHERE id=$1)'
+      : kind === 'crm_activity' ? '(SELECT coalesce(a.lead_id,o.lead_id) FROM erp_crm_activities a LEFT JOIN erp_crm_opportunities o ON o.id=a.opportunity_id WHERE a.id=$1)'
+      : '(SELECT lead_id FROM erp_crm_handoffs WHERE id=$1)';
+    return !!(await client.query(`SELECT 1 FROM erp_crm_leads l WHERE l.id=${lead} AND (l.privacy_restricted
+      OR EXISTS (SELECT 1 FROM erp_crm_lead_contacts lc JOIN erp_crm_contacts c ON c.id=lc.contact_id WHERE lc.lead_id=l.id AND c.privacy_restricted))`, [id])).rowCount;
   }
 
   // ---- shared write helpers -------------------------------------------------------------------
@@ -192,9 +206,29 @@ export class CrmService {
     return leads + parties;
   }
 
+  // ---- import (CRM-12) ------------------------------------------------------------------------
+  /** Used only by the reviewed import, inside its transaction, after it has validated the owner. */
+  async importLead(client: Query, user: User, fields: z.output<typeof crmLeadCreateInput>, contact: ContactFields, ownerId: string, context: object) {
+    const id = randomUUID();
+    await client.query(`INSERT INTO erp_crm_leads(id,display_name,source,owner_id,next_action,next_action_due,business_need,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8)`,
+      [id, fields.displayName, fields.source, ownerId, fields.nextAction, fields.nextActionDue, fields.businessNeed, user.id]);
+    const contactId = await this.insertContact(client, user, contact);
+    await client.query('INSERT INTO erp_crm_lead_contacts(lead_id,contact_id,added_by) VALUES($1,$2,$3)', [id, contactId, user.id]);
+    await this.history(client, user, 'crm_contact', contactId, 1, 'imported', { ...(await this.contact(client, user, contactId)), context });
+    const lead = await this.lead(client, id);
+    await this.history(client, user, 'crm_lead', id, lead.version, 'imported', { ...lead, context });
+    return { id, number: lead.number };
+  }
+  async importContact(client: Query, user: User, fields: ContactFields, party: { customerCode: string | null; supplierId: string | null }, context: object) {
+    const id = await this.insertContact(client, user, fields);
+    await client.query('INSERT INTO erp_crm_contact_parties(id,contact_id,customer_code,supplier_id,linked_by) VALUES($1,$2,$3,$4,$5)', [randomUUID(), id, party.customerCode, party.supplierId, user.id]);
+    await this.history(client, user, 'crm_contact', id, 1, 'imported', { ...(await this.contact(client, user, id)), context });
+    return { id, number: null };
+  }
+
   // ---- owners ---------------------------------------------------------------------------------
   async owners(user: User): Promise<CrmOwner[]> {
-    const all = user.permissions.includes('crm.leads.assign');
+    const all = user.permissions.includes('crm.leads.assign') || user.permissions.includes('crm.imports.manage');
     return (await this.database.pool.query<CrmOwner>(`SELECT id,email,role FROM erp_users WHERE active AND role IN ${ownerRoleSql} AND ($1 OR id=$2) ORDER BY email LIMIT 500`, [all, user.id])).rows;
   }
 
@@ -340,7 +374,7 @@ export class CrmService {
   // The digest covers the lead's matching inputs and every candidate, so any change forces a fresh review.
   async duplicateCase(client: Query, leadId: string): Promise<CrmDuplicateCase> {
     const lead = (await client.query<CrmDuplicateCase['lead']>('SELECT id,number,display_name AS "displayName",status,version FROM erp_crm_leads WHERE id=$1', [leadId])).rows[0];
-    const contacts = (await client.query<CrmDuplicateCase['contacts'][number]>(`SELECT c.display_name AS "displayName",c.email,c.phone FROM erp_crm_lead_contacts lc JOIN erp_crm_contacts c ON c.id=lc.contact_id WHERE lc.lead_id=$1 ORDER BY c.display_name,c.id`, [leadId])).rows;
+    const contacts = (await client.query<CrmDuplicateCase['contacts'][number]>(`SELECT c.display_name AS "displayName",c.email,c.phone FROM erp_crm_lead_contacts lc JOIN erp_crm_contacts c ON c.id=lc.contact_id WHERE lc.lead_id=$1 AND NOT c.privacy_restricted ORDER BY c.display_name,c.id`, [leadId])).rows;
     const name = normaliseName(lead.displayName);
     const emails = [...new Set(contacts.map(c => c.email).filter(Boolean))].sort();
     const phones = [...new Set(contacts.map(c => digitsOnly(c.phone)).filter(p => p.length >= 7))].sort();
@@ -355,11 +389,11 @@ export class CrmService {
       for (const row of rows) add(row.code, row.name, row.exact ? 'NAME_EXACT' : 'NAME_SIMILAR');
     }
     if (emails.length) {
-      const rows = (await client.query<{ code: string; name: string }>('SELECT DISTINCT cu.code,cu.name FROM erp_crm_contacts c JOIN erp_crm_contact_parties p ON p.contact_id=c.id JOIN erp_customers cu ON cu.code=p.customer_code WHERE c.email=ANY($1::text[]) ORDER BY cu.code LIMIT 50', [emails])).rows;
+      const rows = (await client.query<{ code: string; name: string }>('SELECT DISTINCT cu.code,cu.name FROM erp_crm_contacts c JOIN erp_crm_contact_parties p ON p.contact_id=c.id JOIN erp_customers cu ON cu.code=p.customer_code WHERE c.email=ANY($1::text[]) AND NOT c.privacy_restricted ORDER BY cu.code LIMIT 50', [emails])).rows;
       for (const row of rows) add(row.code, row.name, 'EMAIL_SHARED');
     }
     if (phones.length) {
-      const rows = (await client.query<{ code: string; name: string }>("SELECT DISTINCT cu.code,cu.name FROM erp_crm_contacts c JOIN erp_crm_contact_parties p ON p.contact_id=c.id JOIN erp_customers cu ON cu.code=p.customer_code WHERE regexp_replace(c.phone,'\\D','','g')=ANY($1::text[]) ORDER BY cu.code LIMIT 50", [phones])).rows;
+      const rows = (await client.query<{ code: string; name: string }>("SELECT DISTINCT cu.code,cu.name FROM erp_crm_contacts c JOIN erp_crm_contact_parties p ON p.contact_id=c.id JOIN erp_customers cu ON cu.code=p.customer_code WHERE regexp_replace(c.phone,'\\D','','g')=ANY($1::text[]) AND NOT c.privacy_restricted ORDER BY cu.code LIMIT 50", [phones])).rows;
       for (const row of rows) add(row.code, row.name, 'PHONE_SHARED');
     }
     const all = [...found.values()].map(c => ({ ...c, reasons: reasonOrder.filter(r => c.reasons.includes(r)) }))
@@ -371,19 +405,23 @@ export class CrmService {
     return { lead, contacts, candidates, truncated: all.length > candidates.length, digest, review };
   }
   private async reviewableLead(client: Query, id: string, lock = false) {
-    return (await client.query<{ status: string; version: number }>(`SELECT status,version FROM erp_crm_leads WHERE id=$1${lock ? ' FOR UPDATE' : ''}`, [id])).rows[0];
+    return (await client.query<{ status: string; version: number; restricted: boolean }>(`SELECT status,version,privacy_restricted AS restricted FROM erp_crm_leads WHERE id=$1${lock ? ' FOR UPDATE' : ''}`, [id])).rows[0];
   }
   async duplicateQueue(user: User, page: number): Promise<CrmPage<CrmDuplicateQueueItem>> {
     return this.read(async client => {
       const base = `FROM erp_crm_leads l LEFT JOIN LATERAL (SELECT decision,lead_version FROM erp_crm_duplicate_reviews r WHERE r.lead_id=l.id ORDER BY r.created_at DESC,r.id DESC LIMIT 1) r ON true
-        WHERE l.status IN ('NEW','QUALIFIED') AND (r.decision IS NULL OR r.decision='ESCALATE' OR r.lead_version<>l.version)`;
+        WHERE l.status IN ('NEW','QUALIFIED') AND NOT l.privacy_restricted AND (r.decision IS NULL OR r.decision='ESCALATE' OR r.lead_version<>l.version)`;
       const items = (await client.query<CrmDuplicateQueueItem>(`SELECT l.id,l.number,l.display_name AS "displayName",l.status,CASE WHEN r.decision IS NULL THEN 'NOT_REVIEWED' WHEN r.decision='ESCALATE' THEN 'ESCALATED' ELSE 'STALE' END AS "reviewState" ${base} ORDER BY l.created_at,l.id LIMIT ${PAGE_SIZE} OFFSET $1`, [(page - 1) * PAGE_SIZE])).rows;
       const total = Number((await client.query<{ count: string }>(`SELECT count(*) ${base}`)).rows[0].count);
       return { items, total, page, pageSize: PAGE_SIZE };
     });
   }
   async getDuplicateCase(user: User, id: string) {
-    const result = await this.read(async client => (await this.reviewableLead(client, id)) ? this.duplicateCase(client, id) : null);
+    const result = await this.read(async client => {
+      const lead = await this.reviewableLead(client, id);
+      if (lead?.restricted) throw new ConflictException('This lead is under a privacy restriction and cannot be reviewed.');
+      return lead ? this.duplicateCase(client, id) : null;
+    });
     return result || this.hidden(user, 'crm_lead', id);
   }
   async decideDuplicate(user: User, id: string, input: z.output<typeof crmDuplicateDecisionInput>, key: string) {

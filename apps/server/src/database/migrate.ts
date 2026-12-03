@@ -14,6 +14,8 @@ import { crmActivityMigration } from './crm-activity-migration';
 import { crmConversionMigration } from './crm-conversion-migration';
 import { crmHandoffMigration } from './crm-handoff-migration';
 import { crmPipelineMigration } from './crm-pipeline-migration';
+import { crmImportMigration } from './crm-import-migration';
+import { crmPrivacyMigration } from './crm-privacy-migration';
 import { createHash } from 'node:crypto';
 import { operationsMigration } from './operations-migration';
 import type { Pool } from 'pg';
@@ -132,7 +134,7 @@ export const migrations = [
       actor_id UUID NOT NULL REFERENCES erp_users(id), request_id UUID NOT NULL, operation TEXT NOT NULL,
       payload JSONB NOT NULL, response JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY(actor_id,request_id)
     );
-  ` }, booksMigration, tradeMigration, operationsMigration, recoveryMigration, sourcingMigration, quoteWithdrawalMigration, quoteRecommendationMigration, matchingPolicyMigration, orderQuoteAwardMigration, serviceAcceptanceMigration, supplierQualificationMigration, exceptionOwnershipMigration, crmFoundationMigration, crmDuplicateReviewMigration, crmOpportunityMigration, crmActivityMigration, crmConversionMigration, crmHandoffMigration, crmPipelineMigration
+  ` }, booksMigration, tradeMigration, operationsMigration, recoveryMigration, sourcingMigration, quoteWithdrawalMigration, quoteRecommendationMigration, matchingPolicyMigration, orderQuoteAwardMigration, serviceAcceptanceMigration, supplierQualificationMigration, exceptionOwnershipMigration, crmFoundationMigration, crmDuplicateReviewMigration, crmOpportunityMigration, crmActivityMigration, crmConversionMigration, crmHandoffMigration, crmPipelineMigration, crmImportMigration, crmPrivacyMigration
 ];
 
 export const migrationChecksum=(sql:string)=>createHash('sha256').update(sql.replaceAll('\r\n','\n')).digest('hex');

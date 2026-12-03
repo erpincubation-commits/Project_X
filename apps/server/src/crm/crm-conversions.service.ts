@@ -80,6 +80,9 @@ export class CrmConversionsService {
         if (!review?.current) blockers.push('A customer-data steward must review this lead for duplicates (missing or out of date).');
         else if (review.decision === 'ESCALATE') blockers.push('The duplicate review is escalated; a steward must decide it.');
       }
+      if (lead.status === 'QUALIFIED' && (await client.query('SELECT 1 FROM erp_crm_leads l WHERE l.id=$1 AND (l.privacy_restricted OR EXISTS (SELECT 1 FROM erp_crm_lead_contacts lc JOIN erp_crm_contacts c ON c.id=lc.contact_id WHERE lc.lead_id=l.id AND c.privacy_restricted))', [id])).rowCount) {
+        blockers.push('A privacy restriction applies to this lead or one of its contacts.');
+      }
       const decided = !blockers.length && review ? review.decision : null;
       const can = {
         link: decided === 'LINK_EXISTING' && user.permissions.includes('crm.leads.link_customer'),

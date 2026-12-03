@@ -227,6 +227,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Import contract, synthetic batch/rollback tests and privacy review. **Dependencies:** CRM-03/04/06 and approved format/import design. **Selection:** Include only if selected for the CRM release. **Trace:** FR-CRM-02, FR-INT-02.
 
+**Implementation note (3 December 2026):** CRM-12 was selected and a steward-only CSV import of leads or contacts is implemented in source, with synthetic batch, rollback, concurrency, access and staging-disposal tests. The format, duplicate rules and staging handling are defaults recorded in the CRM-01 decision record. Owner confirmation and the privacy review remain open; no batch reversal is provided.
+
 ## CRM-13 — Support CRM privacy requests and retention
 
 **Story:** As a privacy officer, I want CRM records included in discovery, restrictions and retention decisions so that a request can be handled across relevant copies.
@@ -240,6 +242,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Privacy-reviewed inventory, end-to-end cases, denied-access and isolated recovery results. **Dependencies:** CRM-01/02 and CF-14/15 privacy decisions. **Trace:** FR-CRM-02, FUP-06.
 
+**Implementation note (3 December 2026):** matching, extraction, enforced restriction, hold-aware minimisation, a post-restore register replay and a draft [inventory](CRM_PRIVACY_INVENTORY.md) are implemented in source, with synthetic denied-access, restriction, disputed-match and restore-replay tests. **Not complete:** the privacy review, lawful basis and retention decisions (CF-14/15) are outstanding; no retention schedule or deletion job exists.
+
 ## CRM-14 — Release and recover the CRM increment
 
 **Story:** As the release owner, I want a tested CRM candidate and recovery plan so that the business can decide whether to use the new workflows safely.
@@ -252,6 +256,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Deliver accurate user/admin instructions, support handover, results and unresolved defects; obtain explicit sales/product, privacy/security and IT/release review for the actual candidate. No new release or deployment is implied by the story document.
 
 **Evidence:** Versioned release record, populated-upgrade/restore drill, tests and named reviewer decisions. **Dependencies:** Selected stories, phase 1 gates and representative environment. **Trace:** MOD-CRM-01 and phase 2A exit gate.
+
+**Implementation note (3 December 2026):** a repeatable synthetic schema 8 upgrade, restore, privacy-replay and rollback rehearsal, a CRM workload check and a [release record](CRM_RELEASE_RECORD.md) are in source. **Not complete:** no reviewer decision, committed candidate revision, representative environment, agreed RPO/RTO or workload, named operators or manual accessibility result exists.
 
 ## Decisions before scheduling
 

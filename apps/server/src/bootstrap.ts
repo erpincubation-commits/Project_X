@@ -15,6 +15,8 @@ export async function createApplication() {
   const app = await NestFactory.create(AppModule, { bodyParser: false, logger: new NestLogger(), abortOnError: false });
   app.use(requestLogging);
   app.use(helmet());
+  // A 64 KiB CSV can double in size when JSON-escaped.
+  app.use('/api/v1/crm/imports', json({ limit: '160kb' }));
   app.use(['/api/v1/books','/api/v1/trade','/api/v1/operations'],json({ limit: '128kb' }));
   app.use(json({ limit: '16kb' }));
   app.setGlobalPrefix('api/v1');
@@ -22,7 +24,7 @@ export async function createApplication() {
   app.enableShutdownHooks();
   try {
     const result = await app.get(DatabaseService).pool.query('SELECT max(version) AS version FROM erp_schema_migrations');
-    if (result.rows[0].version !== 23) throw new Error('Schema mismatch');
+    if (result.rows[0].version !== 25) throw new Error('Schema mismatch');
   } catch (error) {
     serverLog.error('database.startup_failed', diagnosticError(error));
     await app.close();

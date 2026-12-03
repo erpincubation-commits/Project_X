@@ -12,10 +12,12 @@ import { CrmService } from './crm.service';
 type Query = Pick<PoolClient, 'query'>;
 const PAGE_SIZE = 20;
 const columns = `h.id,h.number,h.state,h.opportunity_id AS "opportunityId",o.number AS "opportunityNumber",h.lead_id AS "leadId",h.customer_code AS "customerCode",cu.name AS "customerName",
-  h.next_action AS "nextAction",h.payload,h.receiver_label AS receiver,su.email AS "senderEmail",h.sent_at AS "sentAt",au.email AS "acknowledgedByEmail",h.acknowledged_at AS "acknowledgedAt",h.ack_note AS "ackNote",
+  CASE WHEN rl.privacy_restricted THEN 'Restricted' ELSE h.next_action END AS "nextAction",
+  jsonb_set(CASE WHEN rl.privacy_restricted THEN jsonb_set(jsonb_set(h.payload,'{nextAction}','"Restricted"'),'{opportunity,description}','"Restricted"') ELSE h.payload END,'{contacts}',
+    coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements(h.payload->'contacts') x WHERE NOT EXISTS (SELECT 1 FROM erp_crm_contacts rc WHERE rc.id=(x->>'id')::uuid AND rc.privacy_restricted)),'[]'::jsonb)) AS payload,h.receiver_label AS receiver,su.email AS "senderEmail",h.sent_at AS "sentAt",au.email AS "acknowledgedByEmail",h.acknowledged_at AS "acknowledgedAt",h.ack_note AS "ackNote",
   wu.email AS "withdrawnByEmail",h.withdrawn_at AS "withdrawnAt",h.withdraw_reason AS "withdrawReason",h.version,h.created_at AS "createdAt",h.updated_at AS "updatedAt"`;
 const from = `erp_crm_handoffs h JOIN erp_crm_opportunities o ON o.id=h.opportunity_id JOIN erp_customers cu ON cu.code=h.customer_code JOIN erp_users su ON su.id=h.sent_by
-  LEFT JOIN erp_users au ON au.id=h.acknowledged_by LEFT JOIN erp_users wu ON wu.id=h.withdrawn_by`;
+  LEFT JOIN erp_crm_leads rl ON rl.id=h.lead_id LEFT JOIN erp_users au ON au.id=h.acknowledged_by LEFT JOIN erp_users wu ON wu.id=h.withdrawn_by`;
 
 /**
  * CRM-10. A handoff freezes a minimal, access-filtered snapshot of a Won opportunity and its customer for a later Sales workflow.
@@ -43,6 +45,7 @@ export class CrmHandoffsService {
     if (!opp || !(user.permissions.includes('crm.opportunities.read.all') || opp.owner_id === user.id)) return this.crm.hidden(user, 'crm_opportunity', id);
     const blockers: string[] = [];
     if (opp.stage !== 'WON') blockers.push('Only a Won opportunity can be handed off.');
+    if (opp.lead_id && (await client.query('SELECT 1 FROM erp_crm_leads WHERE id=$1 AND privacy_restricted', [opp.lead_id])).rowCount) blockers.push('The linked lead is under a privacy restriction.');
     const customerCode = opp.direct_code ?? opp.lead_code;
     if (!customerCode) blockers.push('The linked lead has not been converted to a customer yet. Convert the lead first.');
     const existing = (await client.query<{ id: string; number: string; state: string }>("SELECT id,number,state FROM erp_crm_handoffs WHERE opportunity_id=$1 AND state IN ('PENDING','ACKNOWLEDGED')", [id])).rows[0] ?? null;

@@ -35,7 +35,7 @@ export type Permission = 'customers.read' | 'customers.create' | 'users.manage' 
   | 'crm.activities.read' | 'crm.activities.read.all' | 'crm.activities.manage'
   | 'crm.leads.convert' | 'crm.leads.link_customer'
   | 'crm.handoffs.read' | 'crm.handoffs.read.all' | 'crm.handoffs.manage' | 'crm.handoffs.acknowledge'
-  | 'crm.pipeline.read';
+  | 'crm.pipeline.read' | 'crm.imports.manage';
 export const rolePermissions: Record<Role, readonly Permission[]> = {
   admin: ['imports.manage','privacy.manage','customers.read', 'customers.create', 'users.manage', 'audit.read', 'masters.read', 'masters.manage', 'masters.history', 'requests.read', 'requests.read.all', 'requests.create','books.read','books.setup','inventory.read','orders.read','payables.read','payments.read'],
   reader: ['customers.read'], identity_admin: ['users.manage'],
@@ -48,7 +48,7 @@ export const rolePermissions: Record<Role, readonly Permission[]> = {
   // CRM roles (CRM-01 decisions, 2 Dec 2026). Existing roles intentionally receive no CRM access.
   sales_representative:['crm.leads.read','crm.leads.manage','crm.contacts.read','crm.contacts.manage','crm.opportunities.read','crm.opportunities.manage','crm.activities.read','crm.activities.manage','crm.leads.convert','crm.handoffs.read','crm.handoffs.manage','crm.pipeline.read'],
   sales_manager:['crm.leads.read','crm.leads.read.all','crm.leads.manage','crm.leads.assign','crm.leads.reopen','crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.opportunities.read','crm.opportunities.read.all','crm.opportunities.manage','crm.opportunities.customer','crm.opportunities.reopen','crm.activities.read','crm.activities.read.all','crm.activities.manage','crm.leads.convert','crm.leads.link_customer','crm.handoffs.read','crm.handoffs.read.all','crm.handoffs.manage','crm.handoffs.acknowledge','crm.pipeline.read'],
-  customer_data_steward:['crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.contacts.link','crm.duplicates.review','customers.read','masters.read']
+  customer_data_steward:['crm.contacts.read','crm.contacts.read.all','crm.contacts.manage','crm.contacts.link','crm.duplicates.review','crm.imports.manage','customers.read','masters.read']
 };
 export interface RecoveryCase { id: string; email: string; status: 'PENDING' | 'ISSUED'; requestedBy: string; approvedBy: string | null; createdAt: string; expiresAt: string | null }
 export interface SetupStatus { setupRequired: boolean }

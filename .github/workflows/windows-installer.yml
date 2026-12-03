@@ -58,12 +58,20 @@ jobs:
         run: npm run test:recovery
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
+      - name: Rehearse the CRM upgrade, restore and rollback
+        run: npm run release:crm-rehearsal
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
       - run: npm run test:load
+      - run: npm run test:load:crm
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: server-verification-reports
-          path: .local/load-report.json
+          path: |
+            .local/load-report.json
+            .local/crm-load-report.json
+            .local/crm-release/report.json
           if-no-files-found: warn
           retention-days: 14
   windows-installer:

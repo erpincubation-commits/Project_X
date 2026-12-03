@@ -1,8 +1,8 @@
 # Project X ERP desktop user guide
 
-**Last reviewed:** 2 December 2026
+**Last reviewed:** 3 December 2026
 
-**Application baseline:** package version 0.2.0, implemented workflows through database schema 23<br>
+**Application baseline:** package version 0.2.0, implemented workflows through database schema 25<br>
 **Audience:** Windows desktop users, administrators, purchasing, inventory, finance and sales (CRM) teams
 
 This guide describes the current Electron application connected to a shared on-premises server. Your administrator must confirm the installed client, server and database match this baseline. The version in the source tree does not establish which version is running at your company. Use synthetic data during the [controlled pilot](NEXT_SPRINT_PLAN.md); production acceptance is a separate decision.
@@ -119,7 +119,7 @@ Within a workspace, use the section navigation to move between tasks. **Orders &
 | `inventory_manager` | Maintain warehouses and stock; post goods receipts; read inventory valuation/reconciliation and master/order selections. No manual journal, bank or financial-statement access. |
 | `sales_representative` | CRM: create, edit, qualify and disqualify own leads; request a new customer for a reviewed own lead; create and close own opportunities for own Qualified leads; plan and complete own follow-up activities; hand off own Won opportunities to Sales; see a pipeline report of own records; maintain contacts on own leads. Cannot see other users' leads, reopen leads, link contacts to customers/suppliers or read the customer register. |
 | `sales_manager` | CRM: everything a representative can do, for all leads; convert a reviewed lead by linking its confirmed existing customer; also choose an owner at creation, transfer leads and opportunities, reopen disqualified leads and closed opportunities, see all opportunities and activities, reassign activities, acknowledge other users' Sales handoffs, see the pipeline report across all teams and create opportunities for existing customers. No customer-register, Finance or contact-linking access. |
-| `customer_data_steward` | CRM: read and maintain all contacts, and link or unlink them to existing customers and suppliers; read the customer register and master selections; review duplicate candidates for New and Qualified leads (seeing only the lead's name, status and contacts). No other lead access. |
+| `customer_data_steward` | CRM: read and maintain all contacts, and link or unlink them to existing customers and suppliers; read the customer register and master selections; review duplicate candidates for New and Qualified leads (seeing only the lead's name, status and contacts); [import leads and contacts](#import-leads-and-contacts) from a reviewed CSV file. No other lead access. |
 
 Request access is limited to own/assigned records unless the role explicitly grants wider reading. Existing roles, including `admin` and `auditor`, have no access to CRM leads, contacts, opportunities or activities; an administrator assigns one of the three CRM roles to give it. The one exception is that an administrator, who can create customers, sees **CRM → Conversion requests** to review new-customer requests. Roles are fixed; configurable thresholds and warehouse scopes remain future work. Accounts hold one role. Financial reporting visibility follows the underlying permissions, not the job title chosen by the company.
 
@@ -399,7 +399,9 @@ Collections cannot exceed eligible balances, cross customers, predate invoices o
 
 ## CRM leads and contacts
 
-**Who:** sales representatives and sales managers (Leads and Contacts); customer-data stewards (Contacts only). **Before starting:** the server and desktop are upgraded to schema 23, and an administrator has assigned a CRM role under **Account security and access**. Until the privacy decisions listed in the [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md#recorded-decisions-2-december-2026) are recorded, enter synthetic data only, not real people's contact details.
+**Who:** sales representatives and sales managers (Leads and Contacts); customer-data stewards (Contacts, [Duplicate review](#review-duplicate-candidates) and [Import](#import-leads-and-contacts)). **Before starting:** the server and desktop are upgraded to schema 25, and an administrator has assigned a CRM role under **Account security and access**. Until the privacy decisions listed in the [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md#recorded-decisions-2-december-2026) are recorded, enter synthetic data only, not real people's contact details.
+
+**Release status:** CRM is an unapproved development candidate; reviewer decisions, test results and known limits are in the [CRM release record](CRM_RELEASE_RECORD.md), which also has a [support triage table](CRM_RELEASE_RECORD.md#5-instructions-and-support-handover). When asking for support, give the time, your role, the screen, the message and its request reference and the record number, not contact details, note text, passwords or codes.
 
 Open **CRM** in the sidebar. Sales users start here after signing in.
 
@@ -497,9 +499,42 @@ Due dates are calendar dates in the business timezone set by the operator (`BUSI
    - **Escalate to another steward**: for a case you cannot settle. A different steward must then decide it; you cannot decide your own escalation.
 4. If the lead or any candidate customer changed since you opened the panel, the save is refused; reload the review and decide again. A review whose lead has since changed shows **Changed since review** and needs a fresh decision. If two stewards decide at once, one is saved and the other is asked to reload.
 
-A review never merges, renames, creates or deletes a customer, supplier, contact or financial record. Reviews are append-only and audited. Customers cannot be privacy-restricted yet, so there are no hidden candidates; escalate cases you are unsure about.
+A review never merges, renames, creates or deletes a customer, supplier, contact or financial record. Reviews are append-only and audited. Customers cannot be privacy-restricted yet, so there are no hidden customer candidates; escalate cases you are unsure about. [Restricted](#restricted-crm-records) leads leave the queue, and restricted contacts are not used for matching.
 
 On an open lead, use **Add a contact** to add a new or existing contact, and **Remove** to take one off. The last contact cannot be removed. A contact with no other lead, customer or supplier association cannot be removed either; deactivate it instead. **History** lists each saved change with who made it and when.
+
+### Import leads and contacts
+
+**Who:** customer-data steward, in **CRM → Import**. Representatives, managers and administrators do not see this tab. **Before starting:** schema 24 or later, a CSV file reviewed at source, and, until the CRM-01 privacy decisions are recorded, synthetic data only.
+
+**File rules:** CSV saved as UTF-8, comma separated, at most 100 data rows and 64 KiB. The first line names the columns exactly as below, in any order; other columns are refused. Quote a cell that contains a comma or a quote, and double the inner quote. Line breaks inside business text are not accepted.
+
+| Import type | Required columns | Optional columns |
+| --- | --- | --- |
+| **Leads, each with one new contact** | `leadName`, `nextAction`, `contactName` | `source` (`REFERRAL`, `DIRECT_ENQUIRY`, `OTHER`), `ownerEmail`, `nextActionDue` (`YYYY-MM-DD`), `businessNeed`, `jobTitle`, `email`, `phone` |
+| **Contacts for existing customers or suppliers** | `contactName`, and exactly one of `customerCode` or `supplierCode` in each row | `jobTitle`, `email`, `phone` |
+
+Synthetic lead example:
+
+```text
+leadName,nextAction,contactName,email,ownerEmail,source
+Example Prospect,send overview,Sam Example,sam@example.test,rep@example.test,REFERRAL
+```
+
+1. Choose **Import type** and **CSV file**. For leads you may choose a **Default owner** and **Default source** for rows that leave those cells empty. Every lead needs an owner who is an active sales representative or manager.
+2. Select **Preview file**. Nothing is added to the CRM. If any row has an error, correct the file and preview again; there is no partial import and no skipping rows. An unavailable customer or supplier code is reported the same way whether it is missing, inactive or restricted.
+3. Review **Possible duplicates**: a matching lead name, a customer with the lead's name, an existing contact or another row using the same email or phone. They are suggestions only. Rows that clearly repeat an existing record (a lead that is not disqualified with the same name and contact email or phone, or an identical contact already on that customer or supplier) are errors and must be removed.
+4. Tick **I reviewed these rows and want to create all of them** and, if duplicates are listed, **I reviewed the possible duplicates; create separate records**. Select **Commit import**. All rows are saved together or none are. **Discard preview** removes the staged rows instead.
+
+Imported leads are **New**, unqualified and unreviewed: owners see them in **Leads**, and they appear in **Duplicate review**. Imports never merge, convert, qualify, overwrite or link by matching, never create or change a customer or supplier, and create nothing financial. Addresses cannot be imported.
+
+A preview expires after 30 minutes and only the steward who made it can commit or discard it. If an owner, reference or candidate changes in the meantime, the commit is refused; preview again. If a response is lost, retry with the same screen values; nothing is imported twice. The same rows cannot be imported again, even reordered. **Your imports** lists batches by date, type, row count and state, without file contents.
+
+**Staged data:** the file is read in the application and is not copied to a staging folder. The server holds the rows in the database only while a preview is pending, and clears them on commit, discard or expiry. Expired rows are cleared at the next import activity or by `npm run ops:cleanup -- --apply`, so schedule that task. Your original CSV file, copies of it and database backups taken while a preview was pending are not cleared by the application: delete or protect them under your retention procedure.
+
+### Restricted CRM records
+
+When a privacy request leads an administrator to restrict a contact or lead, you see **Privacy restriction** on it. A restricted contact's job title, email, phone and addresses are hidden and it cannot be edited, linked, removed from a lead or reactivated; its lead cannot be converted. A restricted lead hides its business need and next action and cannot be edited, qualified, transferred, converted or handed off, and its opportunities and activities cannot be added or changed (you can still cancel an open activity or withdraw a pending handoff). Saved history details are hidden. Do not work around a restriction by entering the same details in a new record; refer questions to the privacy officer.
 
 ### Maintain contacts
 
@@ -514,7 +549,7 @@ Linking never merges, renames or changes the customer or supplier record, and ma
 
 If a save reports that another user changed the record, refresh it and reapply your change. If a save's response was lost, retry with the same form values; this does not create a duplicate.
 
-Not yet available: a Sales module to receive handoffs (they stay manual), CRM import, and CRM privacy requests and retention (CRM-13). See the [CRM epic](CRM_EPIC_AND_USER_STORIES.md).
+Not yet available: a Sales module to receive handoffs (they stay manual), and approved CRM retention periods or automatic deletion. See the [CRM epic](CRM_EPIC_AND_USER_STORIES.md).
 
 ## Tax, reports and reconciliation
 
@@ -591,7 +626,7 @@ Existing/duplicate codes are rejected. Changing input requires a new preview; a 
 **Who:** administrator, following the organisation's privacy decision process.
 
 1. Verify identity outside the ERP using the approved restricted case system.
-2. Open **Operations & privacy → Privacy requests**. Choose subject type, enter its UUID (customer code for customers), request type, actual original receipt date and identity-verification ticket reference.
+2. Open **Operations & privacy → Privacy requests**. For CRM contacts and leads, first use **Find a CRM contact or lead**: enter an email, phone, name or lead number and the request ticket reference, select **Search CRM records**, confirm which result belongs to the person and select **Use record**. Matches are suggestions; settle doubtful identity outside the ERP. Choose subject type, enter its UUID (customer code for customers), request type, actual original receipt date and identity-verification ticket reference.
 3. Create/review the case and its due date. The displayed target is one calendar month from original receipt; verification does not restart the clock. Manage applicable extensions, communications and legal decisions in the external case system.
 4. For an ACCESS case, prepare the extract, review third-party information, supplement missing records/context and transfer it through the approved secure process. The displayed extract clears when leaving the workspace; it is not automatically sent or saved to a file.
 5. Record an authorised decision/reference using the appropriate action below.
@@ -604,9 +639,13 @@ Existing/duplicate codes are rejected. Changing input requires a new preview; a 
 | Release restriction | Leaves the record inactive for separate authorised reactivation. A legal hold blocks this action. |
 | Minimise current data; retain history | For eligible erasure cases, clears supplier contacts or retires a user and removes current authentication material. Requires retention review and no subject hold. |
 
-Minimisation retains financial history, audit/snapshots, old retry responses, free text and backups and records `APPLIED_WITH_RETENTION`. Maintain a separate restricted retention/deletion register with decisions, legal basis, review dates and remaining copies. Customer restriction/erasure requires a reviewed manual process; automatic application is blocked. Rectification uses the available authorised editing process and then records the outcome.
+Minimisation retains financial history, audit/snapshots, old retry responses, free text and backups and records `APPLIED_WITH_RETENTION`. Maintain a separate restricted retention/deletion register with decisions, legal basis, review dates and remaining copies. Customer restriction/erasure requires a reviewed manual process; automatic application is blocked.
 
-Keep identity documents and correspondence out of reference fields. Access extracts omit authentication secrets but still contain personal data; supplement them with relevant historical/free-text records and response context before disclosure. Supplier extract includes quote headers; quote line details need separate review. Extracts above the interactive limit require an operator-reviewed offline process. After a restore, the operator must replay post-backup restrictions/minimisations before admitting users. See [privacy operations](IMPORTS_AND_PRIVACY.md). These features support privacy work; organisational GDPR compliance needs its own assessment.
+**CRM contacts and leads:** restriction makes the record [restricted](#restricted-crm-records) and discards pending CRM import previews. Minimisation removes a contact's name, job title, email, phone and addresses, or a lead's name and free text including its opportunities and activities; the record stays restricted and cannot be released. Each person and each lead is a separate case, and holds apply per record. The access extract lists related CRM records without other people's contact records; review all linked text. What is retained, external copies and open decisions are in the [CRM privacy inventory](CRM_PRIVACY_INVENTORY.md).
+
+Rectification uses the available authorised editing process and then records the outcome.
+
+Keep identity documents and correspondence out of reference fields. Access extracts omit authentication secrets but still contain personal data; supplement them with relevant historical/free-text records and response context before disclosure. Supplier extract includes quote headers; quote line details need separate review. Extracts above the interactive limit require an operator-reviewed offline process. After a restore, the operator must replay post-backup restrictions/minimisations before admitting users; for CRM records use the [privacy register replay](CRM_PRIVACY_INVENTORY.md#backups-and-restore). See [privacy operations](IMPORTS_AND_PRIVACY.md). These features support privacy work; organisational GDPR compliance needs its own assessment.
 
 ## History, conflicts and uncertain saves
 
@@ -655,19 +694,19 @@ Current boundaries include fixed roles/policies, one company per deployment, INR
 
 ## Planned modules and availability
 
-The [ERP module roadmap](ERP_MODULE_ROADMAP.md) proposes Finance completion, CRM/Sales, broader Supply Chain, HR and Marketing using [ERPNext/Frappe workflow references](ERPNEXT_MODULE_CROSSWALK.md). The proposed [Core and Finance epic and stories](CORE_FINANCE_EPIC_AND_STORIES.md) provide more detail for the first expansion phase. The [draft Finance decision record](CF01_FINANCE_DECISION_RECORD.md) collects unresolved scope and policy decisions and synthetic examples for review; it is not approved or authority to post. The [draft correction posting contract](CF05_CORRECTION_POSTING_CONTRACT.md) proposes return, credit and refund rules and fixtures for independent Finance and accountant review; it is not approved or implemented. These are development plans, not additional installed workspaces. Current source is version 0.2.0 / schema 16; the operator must confirm your deployed versions separately.
+The [ERP module roadmap](ERP_MODULE_ROADMAP.md) proposes Finance completion, CRM/Sales, broader Supply Chain, HR and Marketing using [ERPNext/Frappe workflow references](ERPNEXT_MODULE_CROSSWALK.md). The proposed [Core and Finance epic and stories](CORE_FINANCE_EPIC_AND_STORIES.md) provide more detail for the first expansion phase. The [draft Finance decision record](CF01_FINANCE_DECISION_RECORD.md) collects unresolved scope and policy decisions and synthetic examples for review; it is not approved or authority to post. The [draft correction posting contract](CF05_CORRECTION_POSTING_CONTRACT.md) proposes return, credit and refund rules and fixtures for independent Finance and accountant review; it is not approved or implemented. These are development plans, not additional installed workspaces. Current source is version 0.2.0 / schema 25; the operator must confirm your deployed versions separately.
 
 | Area | What you can use now | Planned addition |
 | --- | --- | --- |
 | Finance | Current books, AP/AR, recorded payments/collections, reconciliation and statements described above. | Credits/refunds, controlled opening migration, budgets/cost centres and bank-file matching. |
-| Sales and CRM | Customer register, service/non-stock invoicing/collections, and [CRM leads and contacts](#crm-leads-and-contacts) (schema 23). | Automated Sales handoff to a Sales module, report exports, forecast weighting, quotations, orders, stock reservation/dispatch/COGS and linked sales returns. |
+| Sales and CRM | Customer register, service/non-stock invoicing/collections, and [CRM leads and contacts](#crm-leads-and-contacts) (schema 25). | Automated Sales handoff to a Sales module, report exports, forecast weighting, quotations, orders, stock reservation/dispatch/COGS and linked sales returns. |
 | Supply Chain | Current purchasing, manual quotation comparison, accepted receipts, warehouses, stock and transfers. | Replenishment, RFQs and quote award, quality/quarantine, returns and independent count adjustment. |
 | HR | Login accounts support application access; they are not employee profiles. | Employees, leave/attendance and independently approved expenses. Payroll needs a separate reviewed jurisdiction. |
 | Marketing | No campaign, audience or communication-sending workspace. | Campaign planning, eligible audiences, source/results reporting; outbound delivery separately selected and accepted. |
 
-The [CRM epic and user stories](CRM_EPIC_AND_USER_STORIES.md) detail lead, contact and opportunity workflows. The [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md) was approved for development of the first increment on 2 December 2026 and lists the decisions still open. The first increment (CRM roles, contacts and leads) is implemented in source; its release, deployment and acceptance remain separate decisions under CRM-14.
+The [CRM epic and user stories](CRM_EPIC_AND_USER_STORIES.md) detail lead, contact and opportunity workflows. The [CRM-01 decision record](CRM01_SCOPE_DECISION_RECORD.md) was approved for development of the first increment on 2 December 2026 and lists the decisions still open. CRM-02 to CRM-13 are implemented in source within the limits in this guide. CRM-14 evidence and the open decisions are in the [CRM release record](CRM_RELEASE_RECORD.md); no release, deployment or acceptance has been approved.
 
-Continue using the actual workspace names and steps in this guide. Current master-import templates do not accept employees, leads, contacts or campaign audiences. There are no module enable/install actions in this release, and upgrading the desktop alone does not add server/database workflows. The [controlled pilot](NEXT_SPRINT_PLAN.md) keeps its existing scope; new module instructions, permissions, imports and upgrade steps are documented as they are implemented. To use CRM, the operator backs up the database, applies schema 23 with `npm run db:migrate`, and upgrades the server and desktop together.
+Continue using the actual workspace names and steps in this guide. Current master-import templates do not accept employees, leads, contacts or campaign audiences; leads and contacts have their own [CRM import](#import-leads-and-contacts). There are no module enable/install actions in this release, and upgrading the desktop alone does not add server/database workflows. The [controlled pilot](NEXT_SPRINT_PLAN.md) keeps its existing scope; new module instructions, permissions, imports and upgrade steps are documented as they are implemented. To use CRM, the operator backs up the database, applies schema 25 with `npm run db:migrate`, and upgrades the server and desktop together, built from the same revision (the version number alone does not distinguish builds). Rolling back means restoring the pre-upgrade backup with the matching older release, which loses later work; see [rollback and forward repair](CRM_RELEASE_RECORD.md#rollback-and-forward-repair).
 
 ## Guide maintenance and revision history
 
@@ -677,6 +716,9 @@ The root [contributor instructions](../AGENTS.md) and [documentation maintenance
 
 | Date | Baseline / change | Guide update |
 | --- | --- | --- |
+| 2026-12-03 | 0.2.0 / schema 25; CRM release evidence (CRM-14) | Added CRM release status, support-information guidance, same-revision upgrade and rollback notes and a link to the unapproved [CRM release record](CRM_RELEASE_RECORD.md); corrected the stale schema in planned modules. Operators gain `npm run release:crm-rehearsal` and `npm run test:load:crm` (disposable databases only). No screen, permission, schema or configuration change; nothing was released or deployed. |
+| 2026-12-03 | 0.2.0 / schema 25; CRM privacy requests (CRM-13) | Added CRM contacts and leads to **Privacy requests** with record search, access extracts, enforced restriction, holds and minimisation; added **Restricted CRM records**, the CRM privacy inventory and the privacy register export/replay (`npm run ops:privacy-register`). Migration 25 adds restriction fields and database guards; apply after backup and upgrade server and desktop together. No retention period or automatic deletion is introduced; lawful basis, retention and privacy review remain open, so use synthetic data. |
+| 2026-12-03 | 0.2.0 / schema 24; CRM import (CRM-12) | Added the steward-only **CRM → Import** tab: CSV format and limits, preview errors and possible duplicates, all-or-nothing commit, expiry, discard and staged-data handling. Adds `crm.imports.manage` to `customer_data_steward`, migration 24 (staging table) and CRM staging to `ops:cleanup`; apply after backup and upgrade server and desktop together. Format and duplicate rules are engineering defaults pending CRM-01 owner confirmation and privacy review; use synthetic data. |
 | 2026-12-02 | 0.2.0 / schema 23; CRM pipeline report (CRM-11) | Added **CRM → Pipeline**: scoped open/won/lost opportunity, lead and follow-up metrics with a period, definitions of win rate, lead conversion and overdue, freshness and INR-estimate caveats, and drill-through lists that reconcile with each figure. Adds `crm.pipeline.read` and migration 23 (opportunity closing time); apply after backup and upgrade server and desktop together. Metric definitions are engineering defaults pending CRM-01 owner confirmation. No export. |
 | 2026-12-02 | 0.2.0 / schema 22; CRM Sales handoff (CRM-10) | Added **Hand off to Sales** on Won opportunities and **CRM → Sales handoffs**: frozen minimal snapshot (no contact email/phone), Pending/Acknowledged/Withdrawn states, manager acknowledgement separate from the sender, one active handoff per opportunity, reopen blocked while active. Adds `crm.handoffs.*` permissions and migration 22; apply after backup and upgrade server and desktop together. Eligibility, receiver label and acknowledgement are engineering defaults pending CRM-01 and MOD-SLS-01 decisions. A handoff is not a quotation, order, invoice, receipt or revenue. |
 | 2026-12-02 | 0.2.0 / schema 21; CRM lead conversion (CRM-09) | Added **Convert to customer** on Qualified leads (manager link of the steward-confirmed customer; request for a new customer), **CRM → Conversion requests** for administrators, the Converted lead status and its terminal rules. Adds `crm.leads.convert` and `crm.leads.link_customer` permissions and migration 21; apply after backup and upgrade server and desktop together. Customer-create authority stays with `customers.create`; the path rules are engineering defaults pending CRM-01 owner confirmation. No quotation, order, invoice, journal or stock effect. |

@@ -6,7 +6,8 @@ import { root, electronEnvironment } from './processes.mjs';
 
 await mkdir(resolve(root,'.local'), { recursive: true });
 const profile = await mkdtemp(resolve(root,'.local/packaged-smoke-'));
-const executablePath = resolve(root,'release/win-unpacked/SMB ERP.exe');
+// An optional argument checks a build kept outside release/, leaving earlier artifacts untouched.
+const executablePath = resolve(root,process.argv[2] || 'release/win-unpacked/SMB ERP.exe');
 let application;
 try {
   application = await _electron.launch({ executablePath, env: electronEnvironment({ ERP_SMOKE_PROFILE: profile }), timeout: 30000 });

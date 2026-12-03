@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { User, Result, CrmLead, CrmContact, CrmOwner, CrmHistoryEntry, CrmPage, CrmAddress, CrmSource, CrmLeadStatus, Supplier, CrmDuplicateCase, CrmDuplicateQueueItem, CrmDuplicateReason, CrmDuplicateDecision, CrmOpportunity, CrmOpportunityStage, CrmActivity, CrmActivityPage, CrmActivityType, CrmConversionContext, CrmConversionRequest, CrmHandoff, CrmHandoffCheck, CrmPipeline, CrmPipelineGroup } from '@erp/contracts';
 import { crmLeadSources, crmWinReasons, crmLossReasons, crmActivityTypes } from '@erp/contracts';
 import { WorkspaceNavigation } from './workspace-navigation';
+import { CrmImport } from './crm-import';
 import './crm.css';
 
 const sourceLabels: Record<CrmSource, string> = { REFERRAL: 'Referral', DIRECT_ENQUIRY: 'Direct enquiry', OTHER: 'Other' };
@@ -35,7 +36,7 @@ function History({ entries }: { entries: CrmHistoryEntry[] }) {
 export function CrmWorkspace({ user, expired }: { user: User; expired: () => void }) {
   const can = (permission: string) => user.permissions.includes(permission as never);
   const canLeads = can('crm.leads.read'), canManage = can('crm.leads.manage'), canLink = can('crm.contacts.link');
-  const [tab, setTab] = useState<'leads' | 'opportunities' | 'activities' | 'contacts' | 'duplicates' | 'conversions' | 'handoffs' | 'pipeline'>(canLeads ? 'leads' : can('crm.contacts.read') ? 'contacts' : 'conversions'), canConversionReview = can('customers.create'), canHandoffs = can('crm.handoffs.read'), canPipeline = can('crm.pipeline.read'), canReview = can('crm.duplicates.review'), canOpportunities = can('crm.opportunities.read'), canOpportunityEdit = can('crm.opportunities.manage'), canActivities = can('crm.activities.read'), canActivityEdit = can('crm.activities.manage');
+  const [tab, setTab] = useState<'leads' | 'opportunities' | 'activities' | 'contacts' | 'duplicates' | 'conversions' | 'handoffs' | 'pipeline' | 'import'>(canLeads ? 'leads' : can('crm.contacts.read') ? 'contacts' : 'conversions'), canConversionReview = can('customers.create'), canHandoffs = can('crm.handoffs.read'), canPipeline = can('crm.pipeline.read'), canReview = can('crm.duplicates.review'), canImport = can('crm.imports.manage'), canOpportunities = can('crm.opportunities.read'), canOpportunityEdit = can('crm.opportunities.manage'), canActivities = can('crm.activities.read'), canActivityEdit = can('crm.activities.manage');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const pending = useRef(new Map<string, string>()), running = useRef(false);
 
@@ -164,22 +165,22 @@ export function CrmWorkspace({ user, expired }: { user: User; expired: () => voi
     else if (tab === 'opportunities') void run(async () => { await loadOpps(1); if (canOpportunityEdit) { await findLeads(); if (can('crm.leads.assign')) setOwners(data(await window.erp.crmOwners()) || []); } });
     else if (tab === 'duplicates') void run(() => loadQueue(1));
     else if (tab === 'leads') void run(async () => { await loadLeads(1); if (canManage) { setOwners(data(await window.erp.crmOwners()) || []); await loadPickable(); } });
-    else void run(() => loadContacts(1));
+    else if (tab === 'contacts') void run(() => loadContacts(1));
   }, [tab]);
 
   const party = () => partyKind === 'customer' ? { customerCode: customerCode.trim() } : { supplierId };
-  const leadEditable = !!lead && lead.status !== 'DISQUALIFIED' && lead.status !== 'CONVERTED' && canManage;
+  const leadEditable = !!lead && !lead.privacyRestricted && lead.status !== 'DISQUALIFIED' && lead.status !== 'CONVERTED' && canManage;
   const contactPicker = (id: string, value: string, set: (value: string) => void, exclude: string[] = []) =>
     <div className="crm-field"><label htmlFor={id}>Existing contact</label><select id={id} required value={value} onChange={e => set(e.target.value)}><option value="">Choose a contact</option>
       {pickable.filter(c => !exclude.includes(c.id)).map(c => <option key={c.id} value={c.id}>{c.displayName}{c.jobTitle ? ` — ${c.jobTitle}` : ''}</option>)}</select></div>;
 
   return <div className="procurement books crm-workspace">
-    <WorkspaceNavigation label="CRM sections" items={[...(canLeads ? ['Leads'] : []), ...(canOpportunities ? ['Opportunities'] : []), ...(canActivities ? ['Activities'] : []), ...(canHandoffs ? ['Sales handoffs'] : []), ...(canPipeline ? ['Pipeline'] : []), ...(can('crm.contacts.read') ? ['Contacts'] : []), ...(canReview ? ['Duplicate review'] : []), ...(canConversionReview ? ['Conversion requests'] : [])]} current={tab === 'leads' ? 'Leads' : tab === 'opportunities' ? 'Opportunities' : tab === 'activities' ? 'Activities' : tab === 'duplicates' ? 'Duplicate review' : tab === 'conversions' ? 'Conversion requests' : tab === 'handoffs' ? 'Sales handoffs' : tab === 'pipeline' ? 'Pipeline' : 'Contacts'} disabled={() => busy} onSelect={value => { setOppDrill(null); setLeadDrill(null); setActDrill(null); setTab(value === 'Leads' ? 'leads' : value === 'Opportunities' ? 'opportunities' : value === 'Activities' ? 'activities' : value === 'Duplicate review' ? 'duplicates' : value === 'Conversion requests' ? 'conversions' : value === 'Sales handoffs' ? 'handoffs' : value === 'Pipeline' ? 'pipeline' : 'contacts'); }}/>
-    <header className="operations-heading"><div><span className="operations-kicker">CRM</span><h2>{tab === 'leads' ? 'Leads' : tab === 'opportunities' ? 'Opportunities' : tab === 'activities' ? 'Activities' : tab === 'duplicates' ? 'Duplicate review' : tab === 'conversions' ? 'Conversion requests' : tab === 'handoffs' ? 'Sales handoffs' : tab === 'pipeline' ? 'Pipeline' : 'Contacts'}</h2>
-      <p>{tab === 'leads' ? 'Record and qualify potential customers. Qualifying a lead does not create a customer, opportunity, invoice or journal.' : tab === 'opportunities' ? 'Track potential sales through Open, Won and Lost. Values are INR estimates for forecasting; a Won opportunity is not an order, invoice or revenue.' : tab === 'activities' ? 'Plan and complete follow-ups on leads and opportunities. Activities are internal records: nothing is emailed, sent or added to a calendar. Do not enter passwords or sensitive personal details in notes.' : tab === 'pipeline' ? 'Follow opportunities, leads and follow-ups across the records you can access. Values are INR estimates for planning, not orders, invoices, revenue or cash.' : tab === 'handoffs' ? 'Handoffs pass a frozen summary of a Won opportunity to Sales for a manual process. A handoff is not an order, invoice, cash receipt or revenue.' : tab === 'conversions' ? 'Review requests to create a new customer for a converted lead. Approving creates the customer and converts the lead; nothing else is created.' : tab === 'duplicates' ? 'Check whether a lead may already be an existing customer. Matches are suggestions; nothing is merged, renamed or created here.' : 'Maintain contact details for leads, customers and suppliers. Use synthetic data until the privacy decisions in CRM-01 are recorded.'}</p></div></header>
+    <WorkspaceNavigation label="CRM sections" items={[...(canLeads ? ['Leads'] : []), ...(canOpportunities ? ['Opportunities'] : []), ...(canActivities ? ['Activities'] : []), ...(canHandoffs ? ['Sales handoffs'] : []), ...(canPipeline ? ['Pipeline'] : []), ...(can('crm.contacts.read') ? ['Contacts'] : []), ...(canReview ? ['Duplicate review'] : []), ...(canImport ? ['Import'] : []), ...(canConversionReview ? ['Conversion requests'] : [])]} current={tab === 'import' ? 'Import' : tab === 'leads' ? 'Leads' : tab === 'opportunities' ? 'Opportunities' : tab === 'activities' ? 'Activities' : tab === 'duplicates' ? 'Duplicate review' : tab === 'conversions' ? 'Conversion requests' : tab === 'handoffs' ? 'Sales handoffs' : tab === 'pipeline' ? 'Pipeline' : 'Contacts'} disabled={() => busy} onSelect={value => { setOppDrill(null); setLeadDrill(null); setActDrill(null); setTab(value === 'Import' ? 'import' : value === 'Leads' ? 'leads' : value === 'Opportunities' ? 'opportunities' : value === 'Activities' ? 'activities' : value === 'Duplicate review' ? 'duplicates' : value === 'Conversion requests' ? 'conversions' : value === 'Sales handoffs' ? 'handoffs' : value === 'Pipeline' ? 'pipeline' : 'contacts'); }}/>
+    <header className="operations-heading"><div><span className="operations-kicker">CRM</span><h2>{tab === 'import' ? 'Import' : tab === 'leads' ? 'Leads' : tab === 'opportunities' ? 'Opportunities' : tab === 'activities' ? 'Activities' : tab === 'duplicates' ? 'Duplicate review' : tab === 'conversions' ? 'Conversion requests' : tab === 'handoffs' ? 'Sales handoffs' : tab === 'pipeline' ? 'Pipeline' : 'Contacts'}</h2>
+      <p>{tab === 'import' ? 'Bring a reviewed CSV of new leads or contacts into the CRM. Nothing is merged, converted or overwritten.' : tab === 'leads' ? 'Record and qualify potential customers. Qualifying a lead does not create a customer, opportunity, invoice or journal.' : tab === 'opportunities' ? 'Track potential sales through Open, Won and Lost. Values are INR estimates for forecasting; a Won opportunity is not an order, invoice or revenue.' : tab === 'activities' ? 'Plan and complete follow-ups on leads and opportunities. Activities are internal records: nothing is emailed, sent or added to a calendar. Do not enter passwords or sensitive personal details in notes.' : tab === 'pipeline' ? 'Follow opportunities, leads and follow-ups across the records you can access. Values are INR estimates for planning, not orders, invoices, revenue or cash.' : tab === 'handoffs' ? 'Handoffs pass a frozen summary of a Won opportunity to Sales for a manual process. A handoff is not an order, invoice, cash receipt or revenue.' : tab === 'conversions' ? 'Review requests to create a new customer for a converted lead. Approving creates the customer and converts the lead; nothing else is created.' : tab === 'duplicates' ? 'Check whether a lead may already be an existing customer. Matches are suggestions; nothing is merged, renamed or created here.' : 'Maintain contact details for leads, customers and suppliers. Use synthetic data until the privacy decisions in CRM-01 are recorded.'}</p></div></header>
     {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice success" role="status">{message}</div>}
 
-    {tab === 'pipeline' ? pipelineView() : tab === 'handoffs' ? handoffsView() : tab === 'conversions' ? conversionsView() : tab === 'activities' ? activitiesView() : tab === 'opportunities' ? opportunitiesView() : tab === 'duplicates' ? duplicatesView() : tab === 'leads' ? <>
+    {tab === 'import' ? <CrmImport busy={busy} run={run} data={data} write={write} setError={setError} setMessage={setMessage}/> : tab === 'pipeline' ? pipelineView() : tab === 'handoffs' ? handoffsView() : tab === 'conversions' ? conversionsView() : tab === 'activities' ? activitiesView() : tab === 'opportunities' ? opportunitiesView() : tab === 'duplicates' ? duplicatesView() : tab === 'leads' ? <>
       {canManage && <section className="card"><h2>New lead</h2><p>A lead needs an owner, a next action and at least one contact. The source describes how the lead arrived; it is not permission to contact anyone.</p>
         <form onSubmit={e => { e.preventDefault(); void run(async () => {
           const input = { displayName: newLead.displayName.trim(), source: newLead.source || null, nextAction: newLead.nextAction.trim(), nextActionDue: nul(newLead.nextActionDue), businessNeed: newLead.businessNeed.trim(),
@@ -219,6 +220,7 @@ export function CrmWorkspace({ user, expired }: { user: User; expired: () => voi
 
       {lead && <section className="card register crm-detail" aria-labelledby="lead-detail-title"><h2 id="lead-detail-title">{lead.number} · {lead.displayName}</h2>
         <p className="crm-status">Status: <strong>{statusLabels[lead.status]}</strong>{lead.statusReason && ` — ${lead.statusReason}`}{lead.customerCode && ` — customer ${lead.customerCode}`} · Owner {lead.ownerEmail}{!lead.ownerEligible && ' (no longer an active sales user)'} · Version {lead.version}</p>
+        {lead.privacyRestricted && <p className="notice" role="status">Privacy restriction: this lead's details and history are hidden and it cannot be changed. Contact the privacy officer.</p>}
         {leadEditable ? <form onSubmit={e => { e.preventDefault(); void run(async () => {
           const input = { version: lead.version, displayName: leadEdit.displayName.trim(), source: leadEdit.source || null, nextAction: leadEdit.nextAction.trim(), nextActionDue: nul(leadEdit.nextActionDue), businessNeed: leadEdit.businessNeed.trim() };
           const r = await write(`update:${lead.id}`, input, k => window.erp.crmUpdateLead(lead.id, input, k)); if (r) await afterLeadChange(r, 'Lead saved.');
@@ -231,7 +233,7 @@ export function CrmWorkspace({ user, expired }: { user: User; expired: () => voi
         </div><button disabled={busy}>Save lead</button></form>
           : <dl className="crm-summary"><dt>Next action</dt><dd>{lead.nextAction}{lead.nextActionDue && ` (due ${lead.nextActionDue})`}</dd><dt>Business need</dt><dd>{lead.businessNeed || '—'}</dd><dt>Source</dt><dd>{lead.source ? sourceLabels[lead.source] : 'Not recorded'}</dd></dl>}
 
-        {canManage && <div className="crm-actions">
+        {canManage && !lead.privacyRestricted && <div className="crm-actions">
           {lead.status === 'NEW' && <form onSubmit={e => { e.preventDefault(); void run(async () => { const input = { version: lead.version, identityConfirmed: true as const }; const r = await write(`qualify:${lead.id}`, input, k => window.erp.crmQualifyLead(lead.id, input, k)); if (r) await afterLeadChange(r, 'Lead qualified. No customer or opportunity was created.'); }); }}>
             <h3>Qualify</h3><p>Requires a recorded business need and next action.</p>
             <label className="crm-inline"><input type="checkbox" required checked={identityConfirmed} onChange={e => setIdentityConfirmed(e.target.checked)}/> I have confirmed who this prospect is and that the business need is understood</label>
@@ -272,7 +274,7 @@ export function CrmWorkspace({ user, expired }: { user: User; expired: () => voi
           {convCtx.request && <p role="status">Latest request: {convCtx.request.customerCode} ({convCtx.request.customerName}) is {convCtx.request.state.toLowerCase()}{convCtx.request.stale && ' but out of date because the lead changed'}{convCtx.request.decisionNote && ` — ${convCtx.request.decisionNote}`}.</p>}
         </div></div>}
 
-        {can('crm.leads.assign') && <div className="crm-actions"><form onSubmit={e => { e.preventDefault(); void run(async () => {
+        {can('crm.leads.assign') && !lead.privacyRestricted && <div className="crm-actions"><form onSubmit={e => { e.preventDefault(); void run(async () => {
           const input = { version: lead.version, ownerId: transferOwner, reason: transferReason.trim() };
           const r = await write(`transfer:${lead.id}`, input, k => window.erp.crmTransferLead(lead.id, input, k));
           if (r) await afterLeadChange(r, `Lead transferred to ${r.ownerEmail}.`);
@@ -316,7 +318,8 @@ export function CrmWorkspace({ user, expired }: { user: User; expired: () => voi
       </section>
 
       {contact && <section className="card register crm-detail" aria-labelledby="contact-detail-title"><h2 id="contact-detail-title">{contact.displayName}</h2><p className="crm-status">{contact.active ? 'Active' : 'Inactive'} · Version {contact.version}</p>
-        {can('crm.contacts.manage') && <form onSubmit={e => { e.preventDefault(); void run(async () => {
+        {contact.privacyRestricted && <p className="notice" role="status">Privacy restriction: this contact's details and history are hidden and it cannot be changed. Contact the privacy officer.</p>}
+        {can('crm.contacts.manage') && !contact.privacyRestricted && <form onSubmit={e => { e.preventDefault(); void run(async () => {
           const input = { version: contact.version, ...contactInput(contactEdit), active: contactEdit.active, addresses: contactEdit.addresses.map(a => ({ ...a, countryCode: a.countryCode.trim().toUpperCase() })) };
           const r = await write(`updateContact:${contact.id}`, input, k => window.erp.crmUpdateContact(contact.id, input, k)); if (r) await afterContactChange(r, 'Contact saved.');
         }); }}>
@@ -336,7 +339,7 @@ export function CrmWorkspace({ user, expired }: { user: User; expired: () => voi
           </fieldset>
           <button disabled={busy}>Save contact</button></form>}
         <h3>Leads</h3>{contact.leads.length ? <ul className="crm-list">{contact.leads.map(l => <li key={l.id}>{l.number} · {l.displayName} ({statusLabels[l.status]})</li>)}</ul> : <p>No leads visible to you.</p>}
-        {contact.parties && <><h3>Customer and supplier links</h3>
+        {contact.parties && !contact.privacyRestricted && <><h3>Customer and supplier links</h3>
           {contact.parties.length ? <ul className="crm-list">{contact.parties.map(p => <li key={p.customerCode || p.supplierId}><span>{p.customerCode ? 'Customer' : 'Supplier'}: {p.label}</span>
             <button className="secondary" disabled={busy} onClick={() => void run(async () => { const input = { version: contact.version, party: p.customerCode ? { customerCode: p.customerCode } : { supplierId: p.supplierId! } }; const r = await write(`unlink:${contact.id}`, input, k => window.erp.crmUnlinkContact(contact.id, input, k)); if (r) await afterContactChange(r, 'Link removed. The customer or supplier record is unchanged.'); })}>Unlink</button></li>)}</ul> : <p>No links.</p>}
           <form onSubmit={e => { e.preventDefault(); void run(async () => { const input = { version: contact.version, party: party() }; const r = await write(`link:${contact.id}`, input, k => window.erp.crmLinkContact(contact.id, input, k)); if (r) await afterContactChange(r, 'Contact linked. The customer or supplier record is unchanged.'); }); }}>
