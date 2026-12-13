@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {randomUUID,randomBytes,createHash,createHmac} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync,copyFileSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync,copyFileSync,unlinkSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createBackup,restoreBackup} from './recovery.mjs';
 const require=createRequire(import.meta.url);require('../apps/server/dist/config.js');
@@ -30,7 +31,13 @@ try {
  await pool.query("INSERT INTO erp_purchase_orders(id,request_id,supplier_id,supplier_code,supplier_name,date,description,created_by) VALUES($1,$2,$3,'REC-SUP','Recovery supplier',current_date,'Service order',$4)",[serviceOrder,request,supplier,user]);
  await pool.query("INSERT INTO erp_order_lines(id,order_id,line_no,item_id,item_code,item_name,unit,quantity,unit_price,item_kind,service_expense_account_id) VALUES($1,$2,1,$3,'REC-SVC','Recovery service','EA',1,10,'SERVICE',$4)",[orderLine,serviceOrder,serviceItem,expense]);
  const serviceTx=await pool.connect();try{await serviceTx.query('BEGIN');await serviceTx.query("INSERT INTO erp_journals(id,date,description,source,source_id,created_by) VALUES($1,current_date,'Accepted service','SERVICE_ACCEPTANCE',$2,$3)",[serviceJournal,acceptance,receiver]);await serviceTx.query('INSERT INTO erp_journal_lines(id,journal_id,line_no,account_id,debit,credit) VALUES($1,$2,1,$3,10,0),($4,$2,2,$5,0,10)',[randomUUID(),serviceJournal,expense,randomUUID(),grni]);await serviceTx.query("UPDATE erp_journals SET status='POSTED',posted_by=$2,posted_at=now() WHERE id=$1",[serviceJournal,receiver]);await serviceTx.query("INSERT INTO erp_service_acceptances(id,order_id,date,reference,evidence,accepted_by,journal_id) VALUES($1,$2,current_date,'SVC-REC','Synthetic acceptance',$3,$4)",[acceptance,serviceOrder,receiver,serviceJournal]);await serviceTx.query('INSERT INTO erp_service_acceptance_lines(id,acceptance_id,order_line_id,quantity,value,expense_account_id) VALUES($1,$2,$3,1,10,$4)',[randomUUID(),acceptance,orderLine,expense]);await serviceTx.query('COMMIT');}catch(e){await serviceTx.query('ROLLBACK');throw e;}finally{serviceTx.release();}
- await createBackup(url.toString(),file,key);assert.equal(readFileSync(file).includes(Buffer.from('Synthetic confidential recovery record')),false);
+ const crmContact=randomUUID();await pool.query("INSERT INTO erp_crm_contacts(id,display_name,email,created_by,updated_by) VALUES($1,'Recovery contact','restore@recovery.invalid',$2,$2)",[crmContact,user]);
+ await createBackup(url.toString(),file,key);
+ // CRM-13: a minimisation decided after the backup is kept in the independent privacy register.
+ const {applyCrmPrivacy}=require('../apps/server/dist/database/crm-privacy.js'),privacyTx=await pool.connect();
+ try{await privacyTx.query('BEGIN');await privacyTx.query("INSERT INTO erp_privacy_cases(id,subject_type,subject_id,kind,status,verification_ref,resolution_ref,created_by,received_on) VALUES($1,'crm_contact',$2,'ERASURE','APPLIED_WITH_RETENTION','REC-VERIFY','REC-DECIDE',$3,current_date)",[randomUUID(),crmContact,user]);await applyCrmPrivacy(privacyTx,'crm_contact',crmContact,'MINIMISE',user);await privacyTx.query('COMMIT');}catch(e){await privacyTx.query('ROLLBACK');throw e;}finally{privacyTx.release();}
+ const register=file+'.privacy.json',privacyTool=(database,...args)=>{const run=spawnSync(process.execPath,[fileURLToPath(new URL('./privacy-register.mjs',import.meta.url)),...args],{encoding:'utf8',env:{...process.env,DATABASE_URL:database},windowsHide:true});assert.equal(run.status,0,run.stderr);return JSON.parse(run.stdout);};
+ privacyTool(url.toString(),'export',register);assert.equal(readFileSync(file).includes(Buffer.from('Synthetic confidential recovery record')),false);
  await assert.rejects(()=>restoreBackup(url.toString(),file,target,randomBytes(32)),/authentication/);
  const corrupt=file+'.corrupt';const bytes=readFileSync(file);bytes[Math.floor(bytes.length/2)]^=1;writeFileSync(corrupt,bytes);copyFileSync(file+'.json',corrupt+'.json');await assert.rejects(()=>restoreBackup(url.toString(),corrupt,target,key),/hash mismatch/);assert.equal((await owner.query('SELECT 1 FROM pg_database WHERE datname=$1',[target])).rowCount,0);
  // Even with a newly authenticated manifest, corrupted encrypted payload must fail its GCM tag.
@@ -40,7 +47,11 @@ try {
  assert.equal((await restored.query('SELECT reason FROM erp_quote_recommendations WHERE id=$1',[recommendation])).rows[0].reason,'Synthetic recommendation');await assert.rejects(()=>restored.query('UPDATE erp_quote_recommendations SET reason=$1 WHERE id=$2',['changed',recommendation]));
  assert.equal((await restored.query('SELECT status FROM erp_journals WHERE id=$1',[journal])).rows[0].status,'POSTED');assert.equal((await restored.query('SELECT sum(debit)::text AS debit FROM erp_journal_lines')).rows[0].debit,'110.00');await assert.rejects(()=>restored.query("UPDATE erp_journals SET description='tampered' WHERE id=$1",[journal]));
  assert.equal((await restored.query('SELECT reference FROM erp_service_acceptances WHERE id=$1',[acceptance])).rows[0].reference,'SVC-REC');const restoredGrni=(await restored.query("SELECT * FROM erp_trade_reconciliation(current_date) WHERE control='GRNI'")).rows[0];assert.equal(Number(restoredGrni.subledger),10);assert.equal(Number(restoredGrni.difference),0);
+ const contactSql='SELECT email,privacy_restricted FROM erp_crm_contacts WHERE id=$1';
+ assert.deepEqual((await restored.query(contactSql,[crmContact])).rows[0],{email:'restore@recovery.invalid',privacy_restricted:false},'the backup predates the decision');
+ assert.equal(privacyTool(targetUrl.toString(),'replay',register,'--apply').minimised,1);unlinkSync(register);
+ assert.deepEqual((await restored.query(contactSql,[crmContact])).rows[0],{email:'',privacy_restricted:true});
  await assert.rejects(()=>restoreBackup(url.toString(),file,target,key),/already exists/);
  await assert.rejects(()=>restoreBackup(url.toString(),file,source,key),/Restore target/);
- console.log('Recovery passed: encrypted snapshot, wrong-key and corruption rejection, new-target-only restore, row counts, schema checks, financial controls and restored-session revocation. Configured database was not changed.');
+ console.log('Recovery passed: encrypted snapshot, wrong-key and corruption rejection, new-target-only restore, row counts, schema checks, financial controls, restored-session revocation and replay of a post-backup CRM minimisation. Configured database was not changed.');
 }finally{await restored?.end();await pool?.end();if((await owner.query('SELECT 1 FROM pg_database WHERE datname=$1',[target])).rowCount)await owner.query(`DROP DATABASE "${target}" WITH (FORCE)`);if(created)await owner.query(`DROP DATABASE "${source}" WITH (FORCE)`);await owner.end();}

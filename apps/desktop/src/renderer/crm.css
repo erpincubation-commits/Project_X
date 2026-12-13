@@ -1,0 +1,24 @@
+.crm-workspace .crm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;max-width:860px}
+.crm-workspace .crm-field{min-width:0}.crm-workspace .crm-field label{margin:0 0 6px;color:#40516a}
+.crm-workspace .crm-field input,.crm-workspace .crm-field select,.crm-workspace .crm-field textarea{width:100%;margin:0}
+.crm-workspace .crm-wide{grid-column:1/-1}
+.crm-workspace .crm-fieldset{max-width:860px;margin:18px 0;padding:14px 16px;border:1px solid #e4eaf1;border-radius:6px;background:#f8fafc}
+.crm-workspace .crm-fieldset legend{padding:0 6px;font-weight:600;color:#344255}
+.crm-workspace .crm-inline{display:inline-flex;align-items:center;gap:6px;margin:4px 18px 10px 0;color:#3f5066}
+.crm-workspace .crm-inline input{width:auto;margin:0}
+.crm-workspace .crm-filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;margin:8px 0 14px}
+.crm-workspace .crm-filters .crm-field{min-width:200px}
+.crm-workspace .crm-detail{margin-top:16px}
+.crm-workspace .crm-status{display:inline-block;margin:3px 0 14px;padding:5px 10px;border-radius:4px;background:#edf3fa;color:#345675;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.crm-workspace .crm-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:18px 0;max-width:860px}
+.crm-workspace .crm-actions form{padding:16px;border:1px solid #e4eaf1;border-radius:6px;background:#f8fafc}
+.crm-workspace .crm-actions h3{margin:0 0 6px;font-size:15px}
+.crm-workspace .crm-list{padding-left:0;list-style:none;max-width:860px}
+.crm-workspace .crm-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #edf0f4}
+.crm-workspace .crm-list li button{margin:0}
+.crm-workspace .crm-address{padding:12px 0;border-bottom:1px solid #e4eaf1}
+.crm-workspace .crm-summary{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;max-width:860px}
+.crm-workspace .crm-summary dt{font-weight:600;color:#40516a}.crm-workspace .crm-summary dd{margin:0}
+.crm-workspace .crm-history{margin-top:18px}.crm-workspace .crm-history li{padding:4px 0;color:#526278}
+.crm-workspace tr[aria-selected=true] td{background:#f1f6fc}
+@media(max-width:700px){.crm-workspace .crm-grid{grid-template-columns:1fr}.crm-workspace .crm-wide{grid-column:auto}}

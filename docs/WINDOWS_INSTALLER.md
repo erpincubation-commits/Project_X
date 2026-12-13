@@ -10,6 +10,8 @@ npm run package:windows
 npm run test:packaged
 ```
 
+To check a build written elsewhere, pass its executable: `node tools/packaged-smoke.mjs <path-to-SMB ERP.exe>`.
+
 Output is `release/SMB-ERP-0.2.0-x64-setup.exe`, its `.sha256` checksum and `release/win-unpacked/`. The filename follows the desktop version. `npm run package:windows:dir` produces only the unpacked application.
 
 The build uses pinned Electron and bundled assets. An archive check rejects server code, tests, databases, `.env`, certificates and private keys, and verifies required runtime assets. Only the desktop client is distributed; NestJS and PostgreSQL are deployed separately. No running database is needed to build or check the packaged connection screen.

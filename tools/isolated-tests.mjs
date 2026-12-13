@@ -20,7 +20,7 @@ try {
   await owner.query(`CREATE DATABASE "${name}"`); created = true;
   const url = new URL(configured); url.pathname = '/' + name;
   const args = mode === 'api'
-    ? ['--test', ...(await readdir(new URL('../apps/server/test/', import.meta.url))).filter(file => file.endsWith('.integration.cjs')).map(file => `apps/server/test/${file}`)]
+    ? ['--test', '--test-concurrency=4', ...(await readdir(new URL('../apps/server/test/', import.meta.url))).filter(file => file.endsWith('.integration.cjs')).map(file => `apps/server/test/${file}`)]
     : ['tools/desktop-smoke.mjs'];
   const child = spawn(process.execPath, args, { cwd: root, env: { ...process.env, DATABASE_URL: url.toString(), ERP_ACCESSIBILITY_ONLY: mode==='accessibility'?'1':'0' }, stdio: 'inherit', windowsHide: true });
   const code = await new Promise((resolve, reject) => { child.once('error', reject); child.once('exit', value => resolve(value ?? 1)); });

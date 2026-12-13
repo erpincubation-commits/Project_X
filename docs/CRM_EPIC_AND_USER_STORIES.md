@@ -68,7 +68,7 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Reviewed decision record, party/relationship diagram, permission and transition requirements, and synthetic cases. **Trace:** MOD-PLT-01, MOD-CRM-01, CF-17, FR-CRM-01/02.
 
-**Review draft:** [CRM-01 scope and shared-party decision record](CRM01_SCOPE_DECISION_RECORD.md) contains candidate rules, a conceptual diagram and synthetic cases. Reviewer names, decisions and approvals remain outstanding; this story and CF-17 remain open.
+**Decision record:** [CRM-01 scope and shared-party decision record](CRM01_SCOPE_DECISION_RECORD.md) was approved for development of the first increment (CRM-02/03/04) on 2 December 2026 by a single approver holding all reviewer roles. Its [open items](CRM01_SCOPE_DECISION_RECORD.md#recorded-decisions-2-december-2026) (lawful basis, retention, teams, duplicate matching, customer-create authority, handoff, reports, opportunity details) still block the dependent stories and any release.
 
 ## CRM-02 — Define CRM access and ownership
 
@@ -122,6 +122,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Permission, reassignment and stale-write tests. **Dependencies:** CRM-02/04. **Trace:** FR-CRM-01.
 
+**Implementation note (2 December 2026):** lead transfer and the needs-a-new-owner filter are implemented in source. Open-activity and opportunity treatment, team assignment and notifications remain open until CRM-07/08, team boundaries and a notification policy are decided.
+
 ## CRM-06 — Review duplicate candidates
 
 **Story:** As a customer-data steward, I want to review potential duplicates so that a prospect can be linked safely without combining unrelated financial identities.
@@ -134,6 +136,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Test same-email different organisations, one contact at multiple customers, restricted candidates and simultaneous reviews. No automatic customer/supplier merge, financial-record rewrite or deletion occurs.
 
 **Evidence:** Duplicate-policy review, scoped search and concurrency tests. **Dependencies:** CRM-03/04. **Trace:** MOD-PLT-01, FR-CRM-02.
+
+**Implementation note (2 December 2026):** steward-only duplicate review is implemented in source on the default matching rules recorded in the CRM-01 decision record. Restricted-candidate handling awaits a customer restriction mechanism; matching refinements and the policy owner's confirmation remain open.
 
 ## CRM-07 — Track an opportunity
 
@@ -148,6 +152,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** State-machine, permission and no-ledger-effect tests. **Dependencies:** CRM-04/05. **Trace:** FR-CRM-01, MOD-CRM-01.
 
+**Implementation note (2 December 2026):** opportunities are implemented in source on the default currency, cardinality, stage and reason rules recorded in the CRM-01 decision record. The CRM-05 transfer policy for Open opportunities is defined there. Forecast definitions, foreign currency, timezone and cancellation remain open.
+
 ## CRM-08 — Manage follow-up activities
 
 **Story:** As a sales representative, I want to schedule and complete follow-ups so that I can keep track of my next actions on leads and opportunities.
@@ -160,6 +166,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Test upcoming/overdue/completed views, invalid links, ownership change, denied note/history access, keyboard operation and retry after connection loss.
 
 **Evidence:** Scoped API/UI tests and accessibility review. **Dependencies:** CRM-02/04/07. **Trace:** FR-CRM-01.
+
+**Implementation note (2 December 2026):** follow-up activities are implemented in source on the default types, states, business timezone and overdue rule recorded in the CRM-01 decision record, with the CRM-05 transfer policy for open activities. Reminders, notifications and provider integrations remain out of scope; keyboard and screen-reader acceptance on a representative environment is still required.
 
 ## CRM-09 — Link or convert a qualified lead
 
@@ -174,6 +182,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Populated-schema migration, concurrency/idempotency and direct permission-denial tests. **Dependencies:** CRM-02/04/06 and approved customer-create authority. **Trace:** FR-CRM-02, MOD-CRM-01.
 
+**Implementation note (2 December 2026):** conversion is implemented in source on the default authority rules recorded in the CRM-01 decision record (link by managers, customer creation only through `customers.create` or a reviewed request). The owner's confirmation of those rules, a correction policy for Converted leads, and a populated-database migration rehearsal remain open.
+
 ## CRM-10 — Hand an opportunity to Sales
 
 **Story:** As a sales representative, I want to hand a qualified opportunity and customer context to the Sales team so that agreed information is not re-entered or mistaken for a completed sale.
@@ -186,6 +196,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Test authorised/denied handoff, missing conversion/customer, stale opportunity and repeated requests. A won opportunity or handoff is not a Sales order, invoice, cash receipt or posted revenue.
 
 **Evidence:** Reviewed cross-domain contract and API/UI acceptance using synthetic prospects. **Dependencies:** CRM-07/09; Sales integration requires separately approved MOD-SLS-01. **Trace:** MOD-CRM-01, MOD-SLS-01 boundary.
+
+**Implementation note (2 December 2026):** a manual pending handoff with a frozen minimal payload is implemented in source on the default eligibility, receiver and acknowledgement rules recorded in the CRM-01 decision record. No Sales module exists, so nothing is transmitted; the cross-domain contract with MOD-SLS-01 remains to be approved.
 
 ## CRM-11 — Review the scoped pipeline
 
@@ -200,6 +212,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Approved metric definitions, independent synthetic calculations and scoped report/UI tests. **Dependencies:** CRM-02/07/08. **Trace:** FR-CRM-01, FR-RPT-01/03.
 
+**Implementation note (2 December 2026):** the scoped pipeline report and drill-through lists are implemented in source on the default metric definitions recorded in the CRM-01 decision record, with independently calculated synthetic tests. Owner approval of the definitions, exports, and a measured workload/responsiveness result remain open.
+
 ## CRM-12 — Import contacts and leads
 
 **Story:** As an authorised data steward, I want to preview and import a reviewed contact/lead file so that initial CRM data can be introduced without uncontrolled duplicates.
@@ -212,6 +226,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Test invalid rows, repeated files, changed input, role changes, rollback and privacy-safe diagnostics. Document protected staging files, expiry and disposal.
 
 **Evidence:** Import contract, synthetic batch/rollback tests and privacy review. **Dependencies:** CRM-03/04/06 and approved format/import design. **Selection:** Include only if selected for the CRM release. **Trace:** FR-CRM-02, FR-INT-02.
+
+**Implementation note (3 December 2026):** CRM-12 was selected and a steward-only CSV import of leads or contacts is implemented in source, with synthetic batch, rollback, concurrency, access and staging-disposal tests. The format, duplicate rules and staging handling are defaults recorded in the CRM-01 decision record. Owner confirmation and the privacy review remain open; no batch reversal is provided.
 
 ## CRM-13 — Support CRM privacy requests and retention
 
@@ -226,6 +242,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 
 **Evidence:** Privacy-reviewed inventory, end-to-end cases, denied-access and isolated recovery results. **Dependencies:** CRM-01/02 and CF-14/15 privacy decisions. **Trace:** FR-CRM-02, FUP-06.
 
+**Implementation note (3 December 2026):** matching, extraction, enforced restriction, hold-aware minimisation, a post-restore register replay and a draft [inventory](CRM_PRIVACY_INVENTORY.md) are implemented in source, with synthetic denied-access, restriction, disputed-match and restore-replay tests. **Not complete:** the privacy review, lawful basis and retention decisions (CF-14/15) are outstanding; no retention schedule or deletion job exists.
+
 ## CRM-14 — Release and recover the CRM increment
 
 **Story:** As the release owner, I want a tested CRM candidate and recovery plan so that the business can decide whether to use the new workflows safely.
@@ -238,6 +256,8 @@ Use synthetic data for development and acceptance. Do not place real contact det
 4. Deliver accurate user/admin instructions, support handover, results and unresolved defects; obtain explicit sales/product, privacy/security and IT/release review for the actual candidate. No new release or deployment is implied by the story document.
 
 **Evidence:** Versioned release record, populated-upgrade/restore drill, tests and named reviewer decisions. **Dependencies:** Selected stories, phase 1 gates and representative environment. **Trace:** MOD-CRM-01 and phase 2A exit gate.
+
+**Implementation note (3 December 2026):** a repeatable synthetic schema 8 upgrade, restore, privacy-replay and rollback rehearsal, a CRM workload check and a [release record](CRM_RELEASE_RECORD.md) are in source. **Not complete:** no reviewer decision, committed candidate revision, representative environment, agreed RPO/RTO or workload, named operators or manual accessibility result exists.
 
 ## Decisions before scheduling
 

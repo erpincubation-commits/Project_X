@@ -208,6 +208,14 @@ The [module roadmap](ERP_MODULE_ROADMAP.md) now scopes CRM, Sales, Supply Chain,
 
 Added erp_import_batches and erp_privacy_cases; privacy_restricted constraints on users/suppliers; checksum baselines on erp_schema_migrations. No posted financial records are changed by this migration. See [imports/privacy](IMPORTS_AND_PRIVACY.md) for fields/lifecycle and [operations](OPERATIONS_RUNBOOK.md) for upgrade checks.
 
+## Schema 24 CRM import staging
+
+Reviewed 3 December 2026. Added `erp_crm_import_batches` (owner, kind, content and review digests, temporary staged rows, state, expiry, result); a partial unique index prevents committing the same content twice and a check keeps staged rows only while pending. Additive; no existing records change. See [imports/privacy](IMPORTS_AND_PRIVACY.md#crm-lead-and-contact-import).
+
+## Schema 25 CRM privacy restrictions
+
+Reviewed 3 December 2026. Privacy cases accept `crm_contact` and `crm_lead`; contacts and leads gain `privacy_restricted` and `privacy_minimised_at` with consistency checks; `erp_crm_privacy_guard` triggers refuse ordinary changes to restricted records and related CRM rows. Additive; existing records are unrestricted after upgrade. See the [CRM privacy inventory](CRM_PRIVACY_INVENTORY.md).
+
 ## 15. Proposed module extensions
 
 Reviewed 17 November 2026 against the 0.2.0 / schema 7 source baseline. All names below are proposed logical entities, not executable DDL, assigned migration versions or new deployed tables. Reuse current customers, suppliers, items, warehouses, invoices, collections and journals; do not create parallel stock/financial ledgers. Apply the common version, exact-number, date, retention and ownership conventions, while retaining current INR two-place money and six-place quantities.

@@ -1,5 +1,10 @@
 ﻿# Changelog
 
+## Unreleased - CRM release rehearsal and record (3 December 2026)
+
+- Added `release:crm-rehearsal` (populated schema 8 upgrade, reconciliation, restore, privacy replay, rollback) and `test:load:crm`, both in the CI validation job (not yet run there), and an optional executable path for the packaged startup check.
+- Added the CRM release record with results, operator responsibilities, support triage and open items. No reviewer decision, release or deployment.
+
 ## Unreleased - CRM-01 decision draft (20 November 2026)
 
 - Added a proposed CRM scope, shared-party model, access and transition requirements, migration safeguards and synthetic review cases. Named stakeholders and decisions remain outstanding; CRM-01 and CF-17 are not accepted.

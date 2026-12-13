@@ -37,6 +37,10 @@ The tool creates a uniquely named local test database, migrates it, seeds synthe
 
 `.local/load-report.json` records concurrency, request count, completion count, duration, throughput, p50/p95/p99, failures, retry invariant and pass/fail. This is a repeatable local regression baseline, not a customer capacity guarantee. Run it with no competing builds/tests, repeat on production-like staging hardware/data/network, and agree business SLOs. Cover posting contention, large historical reports, backups during normal load, database interruption and external TLS latency in an approved staging exercise before sizing a production deployment. The tool never runs synthetic payments against a real bank or accepts a production HTTP target.
 
+## CRM release rehearsal and workload
+
+Reviewed 3 December 2026. `npm run release:crm-rehearsal` (needs CREATE DATABASE and PostgreSQL dump/restore tools) rehearses the schema 8 upgrade, CRM reconciliation, restore, privacy replay and rollback. `npm run test:load:crm` seeds assumed CRM volumes (scale with `CRM_LOAD_SCALE=1..10`; `CRM_LOAD_REQUESTS`, `CRM_LOAD_CONCURRENCY` and `LOAD_P95_MS` are bounded) and fails on any request error, breached per-operation p95, duplicate retry or finance effect. Results and limits for the current candidate are in the [CRM release record](CRM_RELEASE_RECORD.md).
+
 ## Dependency override
 
 The lockfile overrides affected minimatch 7?10 dependencies used by the installer toolchain to patched 11.0.8 (compatible with this project's Node requirement). Older minimatch 3/5 consumers remain untouched. This addresses [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), which affects versions before 11.0.1 in that range. Validate packaging and packaged startup whenever changing this override; do not use an unreviewed forced electron-builder downgrade suggested by an audit resolver.

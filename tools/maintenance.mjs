@@ -7,6 +7,8 @@ const rules=[
  ['challenges','DELETE FROM erp_auth_challenges WHERE expires_at<now()'],
  ['attempts',"DELETE FROM erp_login_attempts WHERE window_started<now()-interval '24 hours'"],
  ['previews','DELETE FROM erp_import_batches WHERE expires_at<now() AND committed_at IS NULL'],
+ ['crmImportPreviews',"DELETE FROM erp_crm_import_batches WHERE expires_at<now() AND state<>'COMMITTED'"],
+ ['crmImportRetries',"DELETE FROM erp_operations WHERE operation='crm.import.preview' AND created_at<now()-interval '30 minutes'"],
  ['previewRetries',"DELETE FROM erp_operations WHERE operation='import.preview' AND created_at<now()-interval '30 minutes'"]
 ];
 try {

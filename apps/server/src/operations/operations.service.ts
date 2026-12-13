@@ -1,10 +1,11 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { customerInput, supplierInput, itemInput, type User, type ImportPreview, type ImportResult, type PrivacyCase, type PrivacyExport, type importInput, type privacyInput, type privacyActionInput } from '@erp/contracts';
+import { customerInput, supplierInput, itemInput, type User, type ImportPreview, type ImportResult, type PrivacyCase, type PrivacyExport, type PrivacyCrmMatches, type importInput, type privacyInput, type privacyActionInput, type privacyCrmSearchInput } from '@erp/contracts';
 import type { z } from 'zod';
 import { BooksService } from '../books/books.service';
 import { AuthService, publicUser } from '../auth/auth.service';
+import { applyCrmPrivacy, crmPrivacyExtract, crmPrivacyMatches, crmSubjectTables, type CrmSubjectType } from '../database/crm-privacy';
 import { findSupplierDuplicates, reviewSupplierDuplicates, supplierCandidatesOverlap } from '../procurement/supplier-duplicates';
 
 function canonical(v:unknown):unknown {
@@ -92,9 +93,18 @@ export class OperationsService {
   });
  }
  private async subject(c:PoolClient,type:string,id:string,lock=false) {
-  const table=type==='user'?'erp_users':type==='supplier'?'erp_suppliers':'erp_customers',pk=type==='customer'?'code':'id';
+  const table=type==='user'?'erp_users':type==='supplier'?'erp_suppliers':type in crmSubjectTables?crmSubjectTables[type as CrmSubjectType]:'erp_customers',pk=type==='customer'?'code':'id';
   const found=(await c.query(`SELECT ${pk} FROM ${table} WHERE ${pk}=$1${lock?' FOR UPDATE':''}`,[id])).rowCount;
   if(!found) throw new NotFoundException('Subject record not found.');
+ }
+ /** Finds candidate CRM subjects for a verified request. The term and results are neither stored nor logged. */
+ async findCrmSubjects(user:User,input:z.infer<typeof privacyCrmSearchInput>) {
+  let found:PrivacyCrmMatches|undefined;
+  return this.books.write(user,randomUUID(),'privacy.crm_search',{verificationRef:input.verificationRef},'privacy.manage',async c=>{
+   found=await crmPrivacyMatches(c,input.term);
+   await this.auth.audit(c,user.id,'privacy.crm_searched','crm',{verificationRef:input.verificationRef,matches:found.items.length},'privacy');
+   return {searched:true};
+  }).then(()=>found!);
  }
  async listCases(page:number) {return this.books.read(async c=>({items:(await c.query<PrivacyCase>(`SELECT ${caseColumns} FROM erp_privacy_cases ORDER BY created_at DESC,id LIMIT 20 OFFSET $1`,[(page-1)*20])).rows,page}));}
  async createCase(user:User,input:z.infer<typeof privacyInput>,key:string) {
@@ -123,7 +133,10 @@ export class OperationsService {
      if(['RESTRICT','RELEASE_RESTRICTION'].includes(input.action) && record.kind!=='RESTRICTION') throw new ConflictException('Use a restriction request for this action.');
      if((input.action==='MINIMISE'||input.action==='RELEASE_RESTRICTION') && (await c.query('SELECT 1 FROM erp_privacy_cases WHERE subject_type=$1 AND subject_id=$2 AND legal_hold',[record.subjectType,record.subjectId])).rowCount) throw new ConflictException('A legal hold blocks this action. Record an authorised release first.');
      await this.subject(c,record.subjectType,record.subjectId,true);
-     if(record.subjectType==='user') {
+     if(record.subjectType==='crm_contact'||record.subjectType==='crm_lead') {
+      if(input.action==='RELEASE_RESTRICTION'&&(await c.query(`SELECT 1 FROM ${crmSubjectTables[record.subjectType]} WHERE id=$1 AND privacy_minimised_at IS NOT NULL`,[record.subjectId])).rowCount) throw new ConflictException('A minimised record stays restricted.');
+      await applyCrmPrivacy(c,record.subjectType,record.subjectId,input.action as 'RESTRICT',user.id);
+     } else if(record.subjectType==='user') {
       if(record.subjectId===user.id) throw new ForbiddenException('Another administrator must handle changes to your own account.');
       const target=(await c.query('SELECT role,active FROM erp_users WHERE id=$1',[record.subjectId])).rows[0];
       if(target.role==='admin'&&target.active&&(await c.query("SELECT count(*)::int AS count FROM erp_users WHERE role='admin' AND active")).rows[0].count<=1) throw new ConflictException('The last active administrator must be retained.');
@@ -150,19 +163,22 @@ export class OperationsService {
   return this.books.write(user,randomUUID(),`privacy.export:${id}`,{id},'privacy.manage',async c=>{
    const record=(await c.query<PrivacyCase>(`SELECT ${caseColumns} FROM erp_privacy_cases WHERE id=$1`,[id])).rows[0];
    if(!record||record.kind!=='ACCESS') throw new NotFoundException('An identity-verified access case is required.');
+   const crmType=record.subjectType==='crm_contact'||record.subjectType==='crm_lead'?record.subjectType:null;
+   const crm=crmType?await crmPrivacyExtract(c,crmType,record.subjectId):null;
    let personal;
-   if(record.subjectType==='user') personal=(await c.query('SELECT id,email,role,active,privacy_restricted,created_at FROM erp_users WHERE id=$1',[record.subjectId])).rows[0];
+   if(crm) personal=crm.record;
+   else if(record.subjectType==='user') personal=(await c.query('SELECT id,email,role,active,privacy_restricted,created_at FROM erp_users WHERE id=$1',[record.subjectId])).rows[0];
    else if(record.subjectType==='supplier') personal=(await c.query('SELECT id,code,name,contact_email,phone,payment_terms_days,active,privacy_restricted,created_at FROM erp_suppliers WHERE id=$1',[record.subjectId])).rows[0];
    else personal=(await c.query('SELECT code,name,created_at FROM erp_customers WHERE code=$1',[record.subjectId])).rows[0];
-   const history=record.subjectType==='supplier'?(await c.query("SELECT version,action,occurred_at,snapshot FROM erp_record_history WHERE entity_type='supplier' AND entity_id=$1 ORDER BY id LIMIT 10001",[record.subjectId])).rows:[];
+   const history=crm?crm.history:record.subjectType==='supplier'?(await c.query("SELECT version,action,occurred_at,snapshot FROM erp_record_history WHERE entity_type='supplier' AND entity_id=$1 ORDER BY id LIMIT 10001",[record.subjectId])).rows:[];
    const supplierQuotes=record.subjectType==='supplier'?(await c.query('SELECT q.id,q.request_id,q.request_version,q.supplier_code,q.supplier_name,q.reference,q.valid_until,q.currency,q.created_by,q.created_at,w.reason AS withdrawal_reason,w.withdrawn_by,w.withdrawn_at FROM erp_supplier_quotes q LEFT JOIN erp_supplier_quote_withdrawals w ON w.quote_id=q.id WHERE q.supplier_id=$1 ORDER BY q.created_at,q.id LIMIT 10001',[record.subjectId])).rows:[];
    const supplierRecommendations=record.subjectType==='supplier'?(await c.query('SELECT r.id,r.request_id,r.quote_id,r.reason,r.recommended_by,r.recommended_at FROM erp_quote_recommendations r JOIN erp_supplier_quotes q ON q.id=r.quote_id WHERE q.supplier_id=$1 ORDER BY r.sequence LIMIT 10001',[record.subjectId])).rows:[];
    const supplierServiceAcceptances=record.subjectType==='supplier'?(await c.query('SELECT a.id,a.order_id,a.date,a.reference,a.evidence,a.accepted_by,a.created_at FROM erp_service_acceptances a JOIN erp_purchase_orders o ON o.id=a.order_id WHERE o.supplier_id=$1 ORDER BY a.created_at,a.id LIMIT 10001',[record.subjectId])).rows:[];
    const activity=(await c.query(`SELECT id::text,action,entity_type,entity_id,occurred_at FROM erp_audit_events WHERE (entity_type=$1 AND entity_id=$2) OR ($1='user' AND actor_id::text=$2) ORDER BY id LIMIT 10001`,[record.subjectType,record.subjectId])).rows;
-   if(history.length>10000||activity.length>10000||supplierQuotes.length>10000||supplierRecommendations.length>10000||supplierServiceAcceptances.length>10000) throw new ConflictException('Export exceeds the interactive limit. Arrange a reviewed offline export; no partial file was returned.');
+   if(crm?.truncated||history.length>10000||activity.length>10000||supplierQuotes.length>10000||supplierRecommendations.length>10000||supplierServiceAcceptances.length>10000) throw new ConflictException('Export exceeds the interactive limit. Arrange a reviewed offline export; no partial file was returned.');
    await this.auth.audit(c,user.id,'privacy.exported',id,{subjectType:record.subjectType,subjectId:record.subjectId},'privacy');
    // Return through a closure below to keep the personal data out of erp_operations.
-   thisExport={caseId:id,generatedAt:new Date().toISOString(),record:personal,history,activity,supplierQuotes,supplierRecommendations,supplierServiceAcceptances,reviewRequired:['Review quotation and service line details, free-text business records, historical snapshots, imports, logs, backups and third-party information before disclosure.','Supply processing purposes, recipients, retention and rights information separately. This is an operational extract, not an automatic complete rights response.']};
+   thisExport={caseId:id,generatedAt:new Date().toISOString(),record:personal,history,activity,supplierQuotes,supplierRecommendations,supplierServiceAcceptances,crm:crm?.related??{},reviewRequired:[...(crm?['Linked leads, opportunities, activities, handoffs and reviews may describe other people or business matters. Review and remove third-party information.','Free text elsewhere that mentions the person is not found automatically. Search the other CRM records and copies outside the ERP.']:[]),'Review quotation and service line details, free-text business records, historical snapshots, imports, logs, backups and third-party information before disclosure.','Supply processing purposes, recipients, retention and rights information separately. This is an operational extract, not an automatic complete rights response.']};
    return {exported:true};
   }).then(()=>thisExport!);
  }
