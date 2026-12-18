@@ -1,0 +1,21 @@
+# Phase Two remaining work: planning estimate
+
+Reviewed 30 November 2026 against the source problem map and team test guide. This is a rough-order estimate, not a delivery commitment. The ledger has 60 original problems: 33 marked implemented within stated bounds, 24 partial and 3 policy-dependent/other. These are problem counts, not equal-sized engineering tasks, a completion percentage, deployment evidence or business acceptance.
+
+As of 14 December 2026, the table and totals below are historical and must not be treated as a current remaining-time forecast. The newer source also adds grouped bank reconciliation and controlled payment approver reassignment. A fresh task-level estimate and agreed scope are needed. Subsequently, source work added split awards and independently approved release of unaccepted cancelled quantities. A linked replacement workflow for independently approved prospective commercial price/quantity changes is now implemented in source; representative-data migration rehearsal, deployment and business acceptance remain. The ranges below have not yet been re-estimated, so they should not be interpreted as precise remaining effort for those already implemented slices.
+
+Assumptions: one experienced full-time engineer familiar with the codebase; working local environment and test fixtures; timely access to a procurement owner and Finance/security reviewers; one agreed on-premises deployment target. Days are working days of engineering effort and include implementation, automated tests and documentation within each group. They exclude decision wait time, provider onboarding and procurement, and external certification. Groups overlap and the ranges are not task commitments.
+
+| Remaining major work | Indicative engineering days | Key dependency |
+| --- | ---: | --- |
+| Purchase-order commercial revisions and split sourcing | 12–25 | Approved quantity, price, allocation, receipt and invoice version rules; migration and history design |
+| Approval authority routing, delegation, escalation and notifications | 10–20 | Authority matrix, SLA, holiday/absence policy and delivery channel |
+| Supplier identity, qualification and verified bank changes | 12–25 | Jurisdiction/provider, sensitive-data custody, independent verification and maker/checker policy |
+| Returns, quarantine, claims, supplier credits and corrections | 15–30 | Finance-approved valuation, posting, tax and refund rules; inventory controls |
+| Invoice ingestion, non-PO policy and statutory tax validation | 10–25 | Supported formats, OCR/provider decision, invoice approval and jurisdiction |
+| AP discounts, bank integrations and further reconciliation | 8–20 | Discount accounting and bank/provider contract; reviewed unique-match assistance is implemented in source |
+| Reporting, remaining usability, deployment hardening and regression | 10–20 | Agreed scorecards, departments/categories, scope and target environment |
+
+The broad sum is **77–165 engineer-days**, approximately **16–33 full-time workweeks** for one engineer if all of the listed major capabilities are required and decisions are available. A deliberately narrower release can be faster; this estimate does not assert that all optional integrations or jurisdictions are mandatory. Add approximately **2–4 weeks of elapsed time** for coordinated Finance/security/user acceptance, migration rehearsal and deployment, potentially overlapping engineering. Provider onboarding, missing decisions, rework and multi-jurisdiction rules can extend the calendar substantially; additional people do not automatically divide this estimate because many decisions and integrations are sequential.
+
+Recommended execution order: agree scope and policy owners; complete commercial PO changes with receiving/invoice compatibility; approval routing and escalation; supplier verification and bank details; Finance-approved return/credit postings; then ingestion/integrations and reporting; finally perform target installation acceptance. Track source-complete, deployed and accepted separately. This estimate should be replaced by a task-level plan after inspecting migration and integration dependencies and receiving the specific business rules.

@@ -31,6 +31,9 @@ export const cutoffInput = z.object({date:z.iso.date()}).strict();
 export const bankReconciliationInput = z.object({accountId:z.uuid(),startsOn:z.iso.date(),endsOn:z.iso.date(),opening:signedMoney,closing:signedMoney,lines:z.array(z.object({date:z.iso.date(),reference:name,amount:signedMoney.refine(v=>/[1-9]/.test(v),'Statement amount cannot be zero.')} ).strict()).min(0).max(100)}).strict()
  .refine(v=>v.startsOn<=v.endsOn,'Invalid statement period.').refine(v=>v.lines.every(l=>l.date>=v.startsOn&&l.date<=v.endsOn),'Statement lines must fall inside its period.');
 export const bankMatchInput = z.object({version:versionInput,statementLineId:z.uuid(),journalLineId:z.uuid().nullable()}).strict();
+export const bankGroupMatchInput=z.object({version:versionInput,statementLineId:z.uuid(),journalLineIds:z.array(z.uuid()).min(2).max(100),confirmed:z.literal(true)}).strict().refine(v=>new Set(v.journalLineIds).size===v.journalLineIds.length,'Each ledger line may appear once.');
+export const bankSplitMatchInput=z.object({version:versionInput,statementLineIds:z.array(z.uuid()).min(2).max(100),journalLineId:z.uuid(),confirmed:z.literal(true)}).strict().refine(v=>new Set(v.statementLineIds).size===v.statementLineIds.length,'Each statement line may appear once.');
+export const bankSuggestedMatchesInput=z.object({version:versionInput,confirmed:z.literal(true),matches:z.array(z.object({statementLineId:z.uuid(),journalLineId:z.uuid()}).strict()).min(1).max(100)}).strict().refine(v=>new Set(v.matches.map(m=>m.statementLineId)).size===v.matches.length&&new Set(v.matches.map(m=>m.journalLineId)).size===v.matches.length,'Each statement and ledger line may appear only once.');
 export const bankReconciliationUpdateInput = bankReconciliationInput.safeExtend({version:versionInput});
 export type AccountInput=z.infer<typeof accountInput>;
 export type AccountUpdateInput=z.infer<typeof accountUpdateInput>;
@@ -51,7 +54,7 @@ export interface StockMovement {id:string;sequence:string;kind:StockMovementInpu
 export interface ValuationRow {itemId:string;itemCode:string;itemName:string;warehouseId:string;warehouseCode:string;quantity:string;value:string;averageCost:string;version:number|null;projectionQuantity:string|null;projectionValue:string|null;projectionMatches:boolean|null}
 export interface StockReconciliation {date:string;currency:'INR';stockValue:string;ledgerValue:string;difference:string;balanced:boolean;rows:ValuationRow[]}
 export interface TrialBalance {date:string;currency:'INR';debit:string;credit:string;balanced:boolean;accounts:(Account&{debit:string;credit:string;balance:string})[]}
-export interface BankStatementLine {id:string;date:string;reference:string;amount:string;journalLineId:string|null}
+export interface BankStatementLine {id:string;date:string;reference:string;amount:string;journalLineId:string|null;journalLineIds:string[]}
 export interface BankLedgerLine {id:string;journalId:string;number:string;date:string;amount:string;matched:boolean}
 export interface BankReconciliation {id:string;accountId:string;startsOn:string;endsOn:string;opening:string;closing:string;status:'DRAFT'|'FINALISED';version:number;lines:BankStatementLine[];ledgerLines:BankLedgerLine[];ledgerOpening:string;ledgerClosing:string;statementCalculatedClosing:string;outstanding:string;adjustedClosing:string;expectedOpening:string;ready:boolean}
 export type BooksHistoryKind='books'|'account'|'period'|'journal'|'warehouse'|'stock_movement'|'bank_reconciliation';
@@ -78,7 +81,8 @@ export interface BooksAPI {
  getBankReconciliation(id:string):Promise<Result<BankReconciliation>>;
  createBankReconciliation(input:BankReconciliationInput,key:string):Promise<Result<BankReconciliation>>;
  updateBankReconciliation(id:string,input:z.infer<typeof bankReconciliationUpdateInput>,key:string):Promise<Result<BankReconciliation>>;
- matchBankLine(id:string,input:BankMatchInput,key:string):Promise<Result<BankReconciliation>>;
+ matchBankLine(id:string,input:BankMatchInput,key:string):Promise<Result<BankReconciliation>>;matchBankGroup(id:string,input:z.infer<typeof bankGroupMatchInput>,key:string):Promise<Result<BankReconciliation>>;matchBankSplit(id:string,input:z.infer<typeof bankSplitMatchInput>,key:string):Promise<Result<BankReconciliation>>;
+ applySuggestedBankMatches(id:string,input:z.infer<typeof bankSuggestedMatchesInput>,key:string):Promise<Result<BankReconciliation>>;
  finaliseBankReconciliation(id:string,input:z.infer<typeof postJournalInput>,key:string):Promise<Result<BankReconciliation>>;
  booksHistory(kind:BooksHistoryKind,id:string):Promise<Result<RecordHistory[]>>;
 }

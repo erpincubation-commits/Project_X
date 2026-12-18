@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
-import { booksSetupInput, accountInput, accountUpdateInput, periodInput, periodStateInput, journalInput, journalUpdateInput, postJournalInput, reverseJournalInput, warehouseInput, warehouseUpdateInput, stockMovementInput, booksQueryInput, cutoffInput, bankReconciliationInput, bankReconciliationUpdateInput, bankMatchInput } from '@erp/contracts';
+import { booksSetupInput, accountInput, accountUpdateInput, periodInput, periodStateInput, journalInput, journalUpdateInput, postJournalInput, reverseJournalInput, warehouseInput, warehouseUpdateInput, stockMovementInput, booksQueryInput, cutoffInput, bankReconciliationInput, bankReconciliationUpdateInput, bankMatchInput, bankGroupMatchInput, bankSplitMatchInput, bankSuggestedMatchesInput } from '@erp/contracts';
 import { AuthGuard, type AuthRequest } from '../auth/auth.guard';
 import { PermissionsGuard, RequirePermissions, RequireAnyPermission } from '../auth/permissions.guard';
 import { parse } from '../common/validation';
@@ -31,6 +31,9 @@ export class BooksController {
  @Get('bank-reconciliations') @RequirePermissions('books.read') banks(@Query() q:unknown){return this.service.listBanks(parse(booksQueryInput,q).page);}
  @Get('bank-reconciliations/:id') @RequirePermissions('books.read') bank(@Param('id') id:unknown){return this.service.getBank(uuid(id));}
  @Post('bank-reconciliations') @RequirePermissions('books.manage') createBank(@Req() r:AuthRequest,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.createBank(r.user,parse(bankReconciliationInput,b),uuid(k));}
+ @Post('bank-reconciliations/:id/suggested-matches') @RequirePermissions('books.manage') suggestedMatches(@Req() r:AuthRequest,@Param('id') id:unknown,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.applySuggestedBankMatches(r.user,uuid(id),parse(bankSuggestedMatchesInput,b),uuid(k));}
+ @Post('bank-reconciliations/:id/split-match') @RequirePermissions('books.manage') splitMatch(@Req() r:AuthRequest,@Param('id') id:unknown,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.matchBankSplit(r.user,uuid(id),parse(bankSplitMatchInput,b),uuid(k));}
+ @Post('bank-reconciliations/:id/group-match') @RequirePermissions('books.manage') groupMatch(@Req() r:AuthRequest,@Param('id') id:unknown,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.matchBankGroup(r.user,uuid(id),parse(bankGroupMatchInput,b),uuid(k));}
  @Post('bank-reconciliations/:id/match') @RequirePermissions('books.manage') match(@Req() r:AuthRequest,@Param('id') id:unknown,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.matchBank(r.user,uuid(id),parse(bankMatchInput,b),uuid(k));}
  @Patch('bank-reconciliations/:id') @RequirePermissions('books.manage') updateBank(@Req() r:AuthRequest,@Param('id') id:unknown,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.updateBank(r.user,uuid(id),parse(bankReconciliationUpdateInput,b),uuid(k));}
  @Post('bank-reconciliations/:id/finalise') @RequirePermissions('books.manage') finalise(@Req() r:AuthRequest,@Param('id') id:unknown,@Body() b:unknown,@Headers('idempotency-key') k:unknown){return this.service.finaliseBank(r.user,uuid(id),parse(postJournalInput,b),uuid(k));}

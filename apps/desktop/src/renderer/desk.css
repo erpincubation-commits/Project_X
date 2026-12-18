@@ -30,3 +30,5 @@ button{background:#252b33;border-color:#252b33}
 .app :where(button,input,select,textarea):focus-visible{outline:2px solid #385e9d;outline-offset:2px}
 @media(max-width:1000px){.app .sidebar{width:210px}.app>main{padding:0 24px 24px}.desk-topbar{margin:0 -24px 24px;padding:0 24px}.desk-identity{display:none}}
 @media(max-width:680px){.app{display:block}.app .sidebar{width:100%;padding:0 12px 10px;border-right:0;border-bottom:1px solid #e5e7eb}.app .brand{height:52px;padding:0 4px;border-bottom:0}.app .nav-label{margin:10px 4px 5px}.app .sidebar nav{display:flex;flex-wrap:wrap;gap:2px}.app .sidebar .module-nav{width:auto}.app .nav-label.nav-label-secondary{width:100%;margin:8px 4px 3px}.app .sidebar-note{display:none}.app>main{padding:0 16px 24px}.desk-topbar{min-height:54px;flex-wrap:wrap;gap:8px;margin:0 -16px 22px;padding:10px 16px}.desk-breadcrumb{font-size:11px}.desk-account{flex-wrap:wrap}.customer-intro{align-items:flex-start;flex-direction:column}}
+
+.task-disclosure>summary{cursor:pointer;font-size:15px;font-weight:650;color:#263445}.task-disclosure>section.card{margin:12px 0 0;box-shadow:none}

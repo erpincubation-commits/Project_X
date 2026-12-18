@@ -8,8 +8,9 @@ import { SecurityPanel } from './security-panel';
 import { ProcurementWorkspace } from './procurement-workspace';
 import { BooksWorkspace } from './books-workspace';
 import { OperationsWorkspace } from './operations-workspace';
-import { TradeWorkspace, type PurchasingTradeTab } from './trade-workspace';
+import { TradeWorkspace, type PurchasingTradeTab, type TradeStartOptions } from './trade-workspace';
 import './desk.css';
+import {createTradeSession} from './trade-session';
 
 window.addEventListener('error', () => reportRendererError('script'));
 window.addEventListener('unhandledrejection', event => { event.preventDefault(); reportRendererError('promise'); });
@@ -40,7 +41,7 @@ function App() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [securityOpen, setSecurityOpen] = useState(false);
   const [workspace,setWorkspace] = useState<'customers'|'procurement'|'books'|'trade'|'operations'>('customers');
-  const [tradeStart,setTradeStart] = useState<PurchasingTradeTab|undefined>();
+  const [tradeStart,setTradeStart] = useState<{tab:PurchasingTradeTab;id?:string;options?:TradeStartOptions}|undefined>();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [page, setPage] = useState(1);
@@ -49,9 +50,10 @@ function App() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   useEffect(() => { setError(''); setMessage(''); window.scrollTo(0,0); }, [workspace]);
+  const tradeSession = useRef(createTradeSession());
   const pending = useRef<{ payload: string; key: string } | null>(null);
   useEffect(() => { window.erp.getServer().then(setServer).catch(() => setError('Could not load the saved server address. Restart the app.')); }, []);
-  function clearSession() { setUser(null); setCustomers(null); setMfa(null); setRecoveryCodes([]); setCode(''); setName(''); setSecurityOpen(false); pending.current = null; }
+  function clearSession() { tradeSession.current = createTradeSession(); setTradeStart(undefined); setUser(null); setCustomers(null); setMfa(null); setRecoveryCodes([]); setCode(''); setName(''); setSecurityOpen(false); pending.current = null; }
   useEffect(() => {
     if (!user) return;
     let lastActivity = Date.now(), lastCheck = Date.now();
@@ -126,7 +128,7 @@ function App() {
         {setupRequired && <><label htmlFor="confirm-password">Confirm password</label><input id="confirm-password" type="password" autoComplete="new-password" required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)}/></>}
         <button disabled={busy || !connected}>{busy ? 'Please wait…' : setupRequired ? 'Create administrator' : 'Sign in'}</button>
       </form>{!setupRequired && <button className="secondary" onClick={()=>setRecovering(true)}>Recover access</button>}</>}</section></div> : recoveryCodes.length ? <section className="card recovery-panel"><h2>Save your recovery codes</h2><p>These eight single-use codes are shown once. Store them privately outside this computer before continuing. You still need your password when using a recovery code.</p><ul>{recoveryCodes.map(value => <li key={value}><code>{value}</code></li>)}</ul><button onClick={() => setRecoveryCodes([])}>I have saved my recovery codes</button></section> : <>
-      {securityOpen ? <SecurityPanel user={user} expired={(notice) => { clearSession(); setMessage(notice || 'Your sessions were ended. Sign in again.'); }}/> : workspace==='operations'&&(user.permissions.includes('imports.manage')||user.permissions.includes('privacy.manage'))?<OperationsWorkspace user={user} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:workspace==='trade'&&(user.permissions.includes('orders.read')||user.permissions.includes('payments.read'))?<TradeWorkspace user={user} initialTab={tradeStart} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:workspace==='books'&&(user.permissions.includes('books.read')||user.permissions.includes('inventory.read'))?<BooksWorkspace user={user} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:workspace==='procurement'&&user.permissions.includes('masters.read')?<ProcurementWorkspace user={user} openTrade={tab=>{setTradeStart(tab);setWorkspace('trade');}} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:user.permissions.includes('customers.read') ? <>
+      {securityOpen ? <SecurityPanel user={user} expired={(notice) => { clearSession(); setMessage(notice || 'Your sessions were ended. Sign in again.'); }}/> : workspace==='operations'&&(user.permissions.includes('imports.manage')||user.permissions.includes('privacy.manage'))?<OperationsWorkspace user={user} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:workspace==='trade'&&(user.permissions.includes('orders.read')||user.permissions.includes('payments.read'))?<TradeWorkspace user={user} session={tradeSession.current} initialTab={tradeStart?.tab} initialId={tradeStart?.id} initialOptions={tradeStart?.options} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:workspace==='books'&&(user.permissions.includes('books.read')||user.permissions.includes('inventory.read'))?<BooksWorkspace user={user} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:workspace==='procurement'&&user.permissions.includes('masters.read')?<ProcurementWorkspace user={user} openTrade={(tab,id,options)=>{setTradeStart({tab,id,options});setWorkspace('trade');}} expired={()=>{clearSession();setError('Your session has expired. Sign in again.');}}/>:user.permissions.includes('customers.read') ? <>
       <div className="customer-workspace"><div className="customer-intro"><div><span className="workspace-kicker">CUSTOMER DIRECTORY</span><h2>Customer register</h2><p>View shared customer records and maintain the details used by your team.</p></div><button disabled={busy} className="secondary" onClick={() => perform(() => load())}>Refresh customers</button></div>
       {user.permissions.includes('customers.create') && <section className="card create-card"><div className="section-heading"><div><h2>Add a customer</h2><p>Enter a unique code and the customer's legal or trading name.</p></div></div><form onSubmit={createCustomer} className="customer-form"><div><label htmlFor="code">Customer code</label><input id="code" required maxLength={32} pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" placeholder="CUST-001" value={code} onChange={event => setCode(event.target.value)}/></div><div><label htmlFor="name">Customer name</label><input id="name" required maxLength={160} placeholder="Customer legal or trading name" value={name} onChange={event => setName(event.target.value)}/></div><button disabled={busy}>{busy ? 'Please wait…' : 'Save customer'}</button></form></section>}
       <section className="card register"><div className="table-heading"><div><h2>All customers</h2><p>Records available to your account</p></div><span>{customers ? `${customers.total} records` : 'Loading records'}</span></div>

@@ -1,7 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { rolePermissions, type User, type Permission, type Role, type SupplierInput, type SupplierUpdateInput, type SupplierQualificationInput, type SupplierQualificationDecision, type SupplierQualification, type ItemInput, type ItemUpdateInput, type ProcurementQuery, type PurchaseRequestInput, type PurchaseRequestUpdateInput, type SubmitRequestInput, type DecideRequestInput, type PurchaseRequest, type PurchaseRequestLine, type Supplier, type Item, type RecordHistory, type SupplierQuoteInput, type SupplierQuote, type WithdrawQuoteInput, type RecommendQuoteInput, type QuoteRecommendation, type ApprovalWorkloadRow, type ApprovalWorkload } from '@erp/contracts';
+import { rolePermissions, type User, type Permission, type Role, type SupplierInput, type SupplierUpdateInput, type SupplierQualificationInput, type SupplierQualificationDecision, type SupplierQualification, type ItemInput, type ItemUpdateInput, type ProcurementQuery, type PurchaseRequestInput, type PurchaseRequestUpdateInput, type SubmitRequestInput, type DecideRequestInput, type PurchaseRequest, type PurchaseRequestLine, type Supplier, type Item, type RecordHistory, type SupplierQuoteInput, type SupplierQuote, type WithdrawQuoteInput, type RecommendQuoteInput, type QuoteRecommendation, type ApprovalWorkloadRow, type ApprovalWorkload, type RequestAuthorityUpdate, type RequestAuthorityDecision, type RequestAuthorityPolicy, type ApproverAbsence, type ApproverAbsenceInput } from '@erp/contracts';
 import { DatabaseService } from '../database/database.service';
 import { AuthService, publicUser } from '../auth/auth.service';
 import { findSupplierDuplicates, reviewSupplierDuplicates } from './supplier-duplicates';
@@ -60,15 +60,20 @@ export class ProcurementService {
     if(!supplier.rowCount)throw new NotFoundException('Supplier not found.');
     return (await client.query<SupplierQualification>(`SELECT q.supplier_id AS "supplierId",q.registration_reference AS "registrationReference",q.evidence_reference AS "evidenceReference",q.valid_until::text AS "validUntil",q.status,coalesce(q.valid_until<current_date,false) AS expired,q.review_note AS "reviewNote",s.email AS "submittedByEmail",q.submitted_at AS "submittedAt",r.email AS "reviewedByEmail",q.reviewed_at AS "reviewedAt",q.version FROM erp_supplier_qualifications q JOIN erp_users s ON s.id=q.submitted_by LEFT JOIN erp_users r ON r.id=q.reviewed_by WHERE q.supplier_id=$1`,[id])).rows[0]||null;
   }
-  async getSupplierQualification(id:string) {return this.read(async client=>({qualification:await this.qualification(client,id)}));}
+  async getSupplierQualification(id:string) {return this.read(async client=>{const supplier=(await client.query<Supplier>(`SELECT ${supplierColumns} FROM erp_suppliers WHERE id=$1`,[id])).rows[0];if(!supplier)throw new NotFoundException('Supplier not found.');return {supplier,qualification:await this.qualification(client,id)};});}
+  async supplierQualificationHistory(id:string) {return this.read(async client=>{
+    if(!(await client.query('SELECT 1 FROM erp_suppliers WHERE id=$1',[id])).rowCount)throw new NotFoundException('Supplier not found.');
+    const entries=(await client.query<RecordHistory>(`SELECT h.id::text,h.version,h.action,h.actor_id AS "actorId",u.email AS "actorEmail",h.occurred_at AS "occurredAt",h.snapshot FROM erp_supplier_qualification_history h JOIN erp_users u ON u.id=h.actor_id WHERE h.supplier_id=$1 ORDER BY h.version DESC LIMIT 201`,[id])).rows;
+    return {entries:entries.slice(0,200),truncated:entries.length>200};
+  });}
   async submitSupplierQualification(user:User,id:string,input:SupplierQualificationInput,key:string) {
     return this.write(user,key,`supplier.qualification.submit:${id}`,input,'masters.manage',async client=>{
       const supplier=(await client.query('SELECT active FROM erp_suppliers WHERE id=$1 FOR UPDATE',[id])).rows[0];
       if(!supplier)throw new NotFoundException('Supplier not found.');
       if(!supplier.active)throw new ConflictException('Activate the supplier before submitting qualification.');
-      if(input.validUntil<new Date().toISOString().slice(0,10))throw new ConflictException('The qualification expiry date has passed.');
-      const previous=(await client.query('SELECT version,status FROM erp_supplier_qualifications WHERE supplier_id=$1 FOR UPDATE',[id])).rows[0];
-      if(previous?.status==='PENDING')throw new ConflictException('A qualification is already awaiting review.');
+      if((await client.query<{expired:boolean}>('SELECT $1::date<current_date AS expired',[input.validUntil])).rows[0].expired)throw new ConflictException('The qualification expiry date has passed.');
+      const previous=(await client.query<{version:number;status:string;expired:boolean}>('SELECT version,status,valid_until<current_date AS expired FROM erp_supplier_qualifications WHERE supplier_id=$1 FOR UPDATE',[id])).rows[0];
+      if(previous?.status==='PENDING'&&!previous.expired)throw new ConflictException('A qualification is already awaiting review.');
       await client.query(`INSERT INTO erp_supplier_qualifications(supplier_id,registration_reference,evidence_reference,valid_until,status,submitted_by) VALUES($1,$2,$3,$4,'PENDING',$5) ON CONFLICT(supplier_id) DO UPDATE SET registration_reference=$2,evidence_reference=$3,valid_until=$4,status='PENDING',review_note=NULL,submitted_by=$5,submitted_at=now(),reviewed_by=NULL,reviewed_at=NULL,version=erp_supplier_qualifications.version+1`,[id,input.registrationReference,input.evidenceReference,input.validUntil,user.id]);
       const record=await this.qualification(client,id);
       await client.query('INSERT INTO erp_supplier_qualification_history(supplier_id,version,action,actor_id,snapshot) VALUES($1,$2,$3,$4,$5)',[id,record!.version,'SUBMITTED',user.id,JSON.stringify(record)]);
@@ -77,13 +82,16 @@ export class ProcurementService {
     });
   }
   async decideSupplierQualification(user:User,id:string,input:SupplierQualificationDecision,key:string) {
-    return this.write(user,key,`supplier.qualification.decide:${id}`,input,'users.manage',async client=>{
-      if(user.role!=='admin')throw new ForbiddenException('Only an administrator can review supplier qualification.');
-      const row=(await client.query('SELECT version,status,submitted_by,valid_until::text AS valid_until FROM erp_supplier_qualifications WHERE supplier_id=$1 FOR UPDATE',[id])).rows[0];
+    return this.write(user,key,`supplier.qualification.decide:${id}`,input,'users.manage',async (client,current)=>{
+      if(current.role!=='admin')throw new ForbiddenException('Only an administrator can review supplier qualification.');
+      const supplier=(await client.query<{active:boolean}>('SELECT active FROM erp_suppliers WHERE id=$1 FOR UPDATE',[id])).rows[0];
+      if(!supplier)throw new NotFoundException('Supplier not found.');
+      const row=(await client.query<{version:number;status:string;submitted_by:string;expired:boolean}>('SELECT version,status,submitted_by,valid_until<current_date AS expired FROM erp_supplier_qualifications WHERE supplier_id=$1 FOR UPDATE',[id])).rows[0];
       if(!row)throw new NotFoundException('Supplier qualification not found.');
       if(row.status!=='PENDING'||row.version!==input.version)throw new ConflictException('This qualification changed. Refresh before reviewing.');
       if(row.submitted_by===user.id)throw new ForbiddenException('A different administrator must review this qualification.');
-      if(input.approve && row.valid_until<new Date().toISOString().slice(0,10))throw new ConflictException('Expired qualification cannot be approved.');
+      if(input.approve&&!supplier.active)throw new ConflictException('Activate the supplier before approving qualification.');
+      if(input.approve&&row.expired)throw new ConflictException('Expired qualification cannot be approved.');
       const status=input.approve?'APPROVED':'REJECTED';
       await client.query('UPDATE erp_supplier_qualifications SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),version=version+1 WHERE supplier_id=$1',[id,status,input.note,user.id]);
       const record=await this.qualification(client,id);
@@ -119,11 +127,11 @@ export class ProcurementService {
   async createMaster(kind: MasterKind, user: User, input: SupplierInput | ItemInput, key: string) {
     return this.write(user,key,`${kind}.create`,input,'masters.manage',async (client,current) => {
       const id = randomUUID();
-      let duplicateReview: {reference:string;matchCount:number;matchedCodes:string[]}|undefined;
+      let duplicateReview: {reference:string;matchCount:number;matchedCodes:string[];matchReasons:{code:string;reasons:string[]}[]}|undefined;
       if (kind === 'supplier') {
         const value = input as SupplierInput;
         const matches=await reviewSupplierDuplicates(client,value);
-        if(matches.total)duplicateReview={reference:value.duplicateReviewRef,matchCount:matches.total,matchedCodes:matches.matches.map(match=>match.code)};
+        if(matches.total)duplicateReview={reference:value.duplicateReviewRef,matchCount:matches.total,matchedCodes:matches.matches.map(match=>match.code),matchReasons:matches.matches.map(match=>({code:match.code,reasons:match.reasons||[]}))};
         await client.query('INSERT INTO erp_suppliers(id,code,name,contact_email,phone,payment_terms_days,active,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8)',[id,value.code,value.name,value.contactEmail,value.phone,value.paymentTermsDays,value.active,user.id]);
       } else {
         const value = input as ItemInput;
@@ -143,14 +151,22 @@ export class ProcurementService {
       if (!before) throw new NotFoundException('Record not found.');
       if (input.active && before.privacy_restricted) throw new ConflictException('Release the supplier privacy restriction before reactivating it.');
       if (before.version !== input.version) throw new ConflictException('This record was changed by another user. Refresh it before editing.');
-      let duplicateReview: {reference:string;matchCount:number;matchedCodes:string[]}|undefined;
+      let duplicateReview: {reference:string;matchCount:number;matchedCodes:string[];matchReasons:{code:string;reasons:string[]}[]}|undefined;
+      let deactivation: {reason:string;reviewConfirmed:true}|undefined;
       if (kind === 'supplier') {
         const value = input as SupplierUpdateInput;
+        const identityChanged=value.name!==before.name||value.contactEmail!==before.contact_email||value.phone!==before.phone;
+        if(identityChanged&&(await client.query("SELECT 1 FROM erp_supplier_qualifications WHERE supplier_id=$1 AND status='PENDING'",[id])).rowCount)throw new ConflictException('A qualification is awaiting review. Ask an independent administrator to reject it before changing the supplier name or contact details, then submit updated evidence.');
+        if(before.active&&!value.active){if(value.deactivationReason.trim().length<3||!value.deactivationReviewConfirmed)throw new ConflictException('Enter a deactivation reason and confirm the supplier activity review.');deactivation={reason:value.deactivationReason,reviewConfirmed:true};}
         if(value.name!==before.name||value.contactEmail!==before.contact_email||value.phone!==before.phone||(value.active&&!before.active)){
           const matches=await reviewSupplierDuplicates(client,value,id);
-          if(matches.total)duplicateReview={reference:value.duplicateReviewRef,matchCount:matches.total,matchedCodes:matches.matches.map(match=>match.code)};
+          if(matches.total)duplicateReview={reference:value.duplicateReviewRef,matchCount:matches.total,matchedCodes:matches.matches.map(match=>match.code),matchReasons:matches.matches.map(match=>({code:match.code,reasons:match.reasons||[]}))};
         }
         await client.query('UPDATE erp_suppliers SET name=$2,contact_email=$3,phone=$4,payment_terms_days=$5,active=$6,version=version+1,updated_at=now(),updated_by=$7 WHERE id=$1',[id,value.name,value.contactEmail,value.phone,value.paymentTermsDays,value.active,user.id]);
+        if(identityChanged){
+          const reopened=await client.query("UPDATE erp_supplier_qualifications SET status='PENDING',review_note=NULL,submitted_by=$2,submitted_at=now(),reviewed_by=NULL,reviewed_at=NULL,version=version+1 WHERE supplier_id=$1 AND status='APPROVED' RETURNING version",[id,user.id]);
+          if(reopened.rowCount){const record=await this.qualification(client,id);await client.query('INSERT INTO erp_supplier_qualification_history(supplier_id,version,action,actor_id,snapshot) VALUES($1,$2,$3,$4,$5)',[id,record!.version,'SUBMITTED',user.id,JSON.stringify({...record,reason:value.name!==before.name?'supplier_name_changed':'supplier_contact_changed',previousSupplierName:before.name,currentSupplierName:value.name})]);await this.auth.audit(client,user.id,'supplier.qualification.change_review_required',id,{version:record!.version,nameChanged:value.name!==before.name,contactChanged:value.contactEmail!==before.contact_email||value.phone!==before.phone},'supplier');}
+        }
       } else {
         const value = input as ItemUpdateInput;
         const existing = (await client.query('SELECT unit,item_kind,service_expense_account_id FROM erp_items WHERE id=$1',[id])).rows[0];
@@ -162,8 +178,9 @@ export class ProcurementService {
         await client.query('UPDATE erp_items SET name=$2,description=$3,unit=$4,active=$5,version=version+1,updated_at=now(),updated_by=$6,service_expense_account_id=$7 WHERE id=$1',[id,value.name,value.description,value.unit,value.active,user.id,value.serviceExpenseAccountId]);
       }
       const record = (await client.query<Supplier | Item>(`SELECT ${this.columns(kind)} FROM ${this.table(kind)} WHERE id=$1`,[id])).rows[0];
-      await this.history(client,user,kind,record,'updated',duplicateReview?{duplicateReview}:undefined);
+      await this.history(client,user,kind,record,'updated',duplicateReview||deactivation?{...(duplicateReview?{duplicateReview}:{}),...(deactivation?{deactivation}:{})}:undefined);
       if(duplicateReview)await this.auth.audit(client,user.id,'supplier.duplicate_review',id,duplicateReview,'supplier');
+      if(deactivation)await this.auth.audit(client,user.id,'supplier.deactivated',id,deactivation,'supplier');
       return record;
     });
   }
@@ -289,18 +306,52 @@ export class ProcurementService {
     });
   }
   async listRequests(user: User, query: ProcurementQuery) {
-    const filter = `WHERE ${this.scope(user)} AND ($2='ALL' OR r.status=$2) AND ($3='' OR strpos(lower(r.number || ' ' || r.title),lower($3))>0) AND (NOT $4::boolean OR (r.status='SUBMITTED' AND r.approver_id=$1)) AND ($5::int=0 OR (r.status='SUBMITTED' AND r.submitted_at<=now()-($5::int * interval '1 hour')))`;
-    const values = [user.id,query.status,query.search,query.assignedOnly==='true',query.pendingHours,(query.page-1)*20];
+    // Only use the latest retained assignment event. If it does not name the current
+    // assignee, the age is unknown; never silently use an older assignment.
+    const assignment=`(SELECT CASE WHEN h.snapshot->>'approverId'=r.approver_id::text THEN h.occurred_at ELSE NULL END FROM erp_record_history h WHERE h.entity_type='purchase_request' AND h.entity_id=r.id AND h.action IN ('submitted','reassigned','approval_handoff') ORDER BY h.version DESC LIMIT 1)`;
+    const filter = `WHERE ${this.scope(user)} AND ($2='ALL' OR r.status=$2) AND ($3='' OR strpos(lower(r.number || ' ' || r.title),lower($3))>0) AND (NOT $4::boolean OR (r.status='SUBMITTED' AND r.approver_id=$1)) AND ($5::int=0 OR (r.status='SUBMITTED' AND r.submitted_at<=now()-($5::int * interval '1 hour'))) AND ($6::int=0 OR (r.status='SUBMITTED' AND ${assignment}<=now()-($6::int * interval '1 hour')))`;
+    const values = [user.id,query.status,query.search,query.assignedOnly==='true',query.pendingHours,query.assignmentHours,(query.page-1)*20];
     return this.read(async client=> {
       const ordering=query.assignedOnly==='true'?'r.submitted_at ASC,r.id ASC':'r.created_at DESC,r.id DESC';
-      const rows = await client.query(`SELECT r.id FROM ${requestJoins} ${filter} ORDER BY ${ordering} LIMIT 20 OFFSET $6`,values);
-      const count = await client.query(`SELECT count(*) FROM ${requestJoins} ${filter}`,values.slice(0,5));
-      const items = await Promise.all(rows.rows.map(row => this.request(client,row.id,user)));
+      const rows = await client.query<{id:string;assignmentStartedAt:string|null}>(`SELECT r.id,CASE WHEN r.status='SUBMITTED' THEN ${assignment} ELSE NULL END AS "assignmentStartedAt" FROM ${requestJoins} ${filter} ORDER BY ${ordering} LIMIT 20 OFFSET $7`,values);
+      const count = await client.query(`SELECT count(*) FROM ${requestJoins} ${filter}`,values.slice(0,6));
+      const items = await Promise.all(rows.rows.map(async row=>({...await this.request(client,row.id,user),assignmentStartedAt:row.assignmentStartedAt})));
       return { items, total:Number(count.rows[0].count), page:query.page, pageSize:20 };
     });
   }
+  private async authorityPolicy(client:PoolClient):Promise<RequestAuthorityPolicy>{const policy=(await client.query<{enabled:boolean;version:number}>('SELECT enabled,version FROM erp_request_authority_policy WHERE id=1')).rows[0];const approvers=(await client.query(`SELECT u.id,u.email,u.active,l.limit_inr::text AS "limitInr" FROM erp_users u LEFT JOIN erp_request_approver_limits l ON l.user_id=u.id WHERE u.role='business_approver' ORDER BY u.email,u.id`)).rows;const pending=(await client.query(`SELECT p.id,p.policy_version AS "policyVersion",p.payload,p.proposed_by AS "proposedBy",u.email AS "proposedByEmail",p.proposed_at AS "proposedAt" FROM erp_request_authority_proposals p JOIN erp_users u ON u.id=p.proposed_by WHERE p.status='PENDING'`)).rows[0]??null;return {...policy,approvers,pending};}
+  async getRequestAuthority(user:User){if(user.role!=='admin')throw new ForbiddenException('Only an administrator may view request authority settings.');return this.read(client=>this.authorityPolicy(client));}
+  async updateRequestAuthority(user:User,input:RequestAuthorityUpdate,key:string){return this.write(user,key,'request.authority.propose',input,'users.manage',async(client,current)=>{
+   if(current.role!=='admin')throw new ForbiddenException('Only an administrator may propose request authority changes.');const policy=(await client.query<{enabled:boolean;version:number}>('SELECT enabled,version FROM erp_request_authority_policy WHERE id=1 FOR UPDATE')).rows[0];if(policy.version!==input.version)throw new ConflictException('Authority settings changed. Refresh before proposing.');
+   if((await client.query("SELECT 1 FROM erp_request_authority_proposals WHERE status='PENDING'")).rowCount)throw new ConflictException('An authority change is already awaiting review.');
+   if(input.action==='mode'&&input.enabled===policy.enabled)throw new ConflictException('Choose a different enforcement setting.');
+   if(input.action==='limit'){const approver=(await client.query('SELECT role FROM erp_users WHERE id=$1 FOR SHARE',[input.approverId])).rows[0];if(approver?.role!=='business_approver')throw new ConflictException('Choose a business approver.');}
+   const proposalId=randomUUID();await client.query('INSERT INTO erp_request_authority_proposals(id,policy_version,payload,proposed_by) VALUES($1,$2,$3,$4)',[proposalId,policy.version,JSON.stringify(input),user.id]);await this.auth.audit(client,user.id,'request.authority.proposed',proposalId,{change:input},'procurement_policy');return this.authorityPolicy(client);
+  });}
+  async decideRequestAuthority(user:User,id:string,input:RequestAuthorityDecision,key:string){return this.write(user,key,`request.authority.decide:${id}`,input,'users.manage',async(client,current)=>{
+   if(current.role!=='admin')throw new ForbiddenException('Only an administrator may review request authority changes.');const policy=(await client.query<{enabled:boolean;version:number}>('SELECT enabled,version FROM erp_request_authority_policy WHERE id=1 FOR UPDATE')).rows[0];
+   const proposal=(await client.query<{policy_version:number;payload:RequestAuthorityUpdate;proposed_by:string;status:string}>('SELECT policy_version,payload,proposed_by,status FROM erp_request_authority_proposals WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!proposal)throw new NotFoundException('Authority proposal not found.');if(proposal.status!=='PENDING'||proposal.policy_version!==input.version||policy.version!==input.version)throw new ConflictException('Authority proposal or policy changed. Refresh before reviewing.');
+   if(input.decision==='CANCELLED'){if(proposal.proposed_by!==user.id)throw new ForbiddenException('Only the proposing administrator may cancel this proposal.');}else if(proposal.proposed_by===user.id)throw new ForbiddenException('A different administrator must review this proposal.');
+   let previous:unknown=null;if(input.decision==='APPROVED'){const change=proposal.payload;if(change.action==='mode'){previous=policy.enabled;if(policy.enabled===change.enabled)throw new ConflictException('Authority enforcement already has that setting.');await client.query('UPDATE erp_request_authority_policy SET enabled=$1,version=version+1 WHERE id=1',[change.enabled]);}else{const approver=(await client.query('SELECT role FROM erp_users WHERE id=$1 FOR SHARE',[change.approverId])).rows[0];if(approver?.role!=='business_approver')throw new ConflictException('The proposed account is no longer a business approver. Reject or cancel this proposal.');previous=(await client.query('SELECT limit_inr::text AS value FROM erp_request_approver_limits WHERE user_id=$1',[change.approverId])).rows[0]?.value??null;if(change.limitInr===null)await client.query('DELETE FROM erp_request_approver_limits WHERE user_id=$1',[change.approverId]);else await client.query('INSERT INTO erp_request_approver_limits(user_id,limit_inr) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET limit_inr=EXCLUDED.limit_inr',[change.approverId,change.limitInr]);await client.query('UPDATE erp_request_authority_policy SET version=version+1 WHERE id=1');}}
+   await client.query('UPDATE erp_request_authority_proposals SET status=$2,decided_by=$3,decision_reason=$4,decided_at=now() WHERE id=$1',[id,input.decision,user.id,input.reason]);await this.auth.audit(client,user.id,`request.authority.${input.decision.toLowerCase()}`,id,{proposedBy:proposal.proposed_by,change:proposal.payload,previous,reason:input.reason},'procurement_policy');return this.authorityPolicy(client);
+  });}
+  private async checkRequestAuthority(client:PoolClient,record:PurchaseRequest,approverId:string){const policy=(await client.query<{enabled:boolean}>('SELECT enabled FROM erp_request_authority_policy WHERE id=1 FOR SHARE')).rows[0];if(!policy.enabled)return;if(record.currency!=='INR')throw new ConflictException('Authority limits apply to INR requests only. Use the approved process for other currencies.');const eligible=(await client.query('SELECT 1 FROM erp_request_approver_limits WHERE user_id=$1 AND limit_inr >= $2::numeric',[approverId,record.estimatedTotal])).rowCount;if(!eligible)throw new ConflictException('The selected approver has no authority limit covering this request.');}
+  private async unavailable(client:PoolClient,approverId:string){return Boolean((await client.query("SELECT 1 FROM erp_approver_absences WHERE approver_id=$1 AND status='ACTIVE' AND starts_at<=clock_timestamp() AND ends_at>clock_timestamp() LIMIT 1",[approverId])).rowCount);}
+  private async checkAvailability(client:PoolClient,approverId:string){if(await this.unavailable(client,approverId))throw new ConflictException('The selected approver has a recorded absence. Refresh and choose another approver.');}
+  private async absence(client:PoolClient,id:string):Promise<ApproverAbsence>{const row=(await client.query<ApproverAbsence>('SELECT id,approver_id AS "approverId",starts_at AS "startsAt",ends_at AS "endsAt",status,version,created_at AS "createdAt",cancelled_at AS "cancelledAt" FROM erp_approver_absences WHERE id=$1',[id])).rows[0];if(!row)throw new NotFoundException('Absence not found.');return row;}
+  async listApproverAbsences(user:User){return this.read(async client=>(await client.query<ApproverAbsence>(`SELECT id,approver_id AS "approverId",starts_at AS "startsAt",ends_at AS "endsAt",status,version,created_at AS "createdAt",cancelled_at AS "cancelledAt" FROM erp_approver_absences WHERE approver_id=$1 ORDER BY (status='ACTIVE' AND ends_at>clock_timestamp()) DESC,CASE WHEN status='ACTIVE' AND ends_at>clock_timestamp() THEN starts_at END ASC,created_at DESC,id DESC LIMIT 100`,[user.id])).rows);}
+  async createApproverAbsence(user:User,input:ApproverAbsenceInput,key:string){return this.write(user,key,'approver.absence.create',input,'requests.decide',async(client,current)=>{
+   if(current.role!=='business_approver')throw new ForbiddenException('Only business approvers may record their availability.');await client.query('SELECT id FROM erp_users WHERE id=$1 FOR UPDATE',[user.id]);
+   const valid=(await client.query('SELECT $1::timestamptz < $2::timestamptz AND $2::timestamptz > clock_timestamp() AND ($2::timestamptz - $1::timestamptz) <= interval \'90 days\' AS valid',[input.startsAt,input.endsAt])).rows[0].valid;if(!valid)throw new ConflictException('Choose an ending time in the future, after the start and within 90 days of the start.');
+   if(Number((await client.query("SELECT count(*) FROM erp_approver_absences WHERE approver_id=$1 AND status='ACTIVE' AND ends_at>clock_timestamp()",[user.id])).rows[0].count)>=100)throw new ConflictException('Cancel an upcoming absence before recording more than 100 active periods.');
+   if((await client.query("SELECT 1 FROM erp_approver_absences WHERE approver_id=$1 AND status='ACTIVE' AND starts_at < $3::timestamptz AND ends_at > $2::timestamptz",[user.id,input.startsAt,input.endsAt])).rowCount)throw new ConflictException('This absence overlaps an existing active period.');
+   const id=randomUUID();await client.query('INSERT INTO erp_approver_absences(id,approver_id,starts_at,ends_at) VALUES($1,$2,$3,$4)',[id,user.id,input.startsAt,input.endsAt]);const row=await this.absence(client,id);await this.auth.audit(client,user.id,'approver.absence.created',id,{startsAt:row.startsAt,endsAt:row.endsAt},'approver_absence');return row;
+  });}
+  async cancelApproverAbsence(user:User,id:string,input:{version:number},key:string){return this.write(user,key,`approver.absence.cancel:${id}`,input,'requests.decide',async(client,current)=>{
+   if(current.role!=='business_approver')throw new ForbiddenException('Only business approvers may update their availability.');await client.query('SELECT id FROM erp_users WHERE id=$1 FOR UPDATE',[user.id]);const row=await this.absence(client,id);if(row.approverId!==user.id)throw new NotFoundException('Absence not found.');if(row.status!=='ACTIVE'||row.version!==input.version)throw new ConflictException('This absence changed. Refresh before cancelling.');await client.query("UPDATE erp_approver_absences SET status='CANCELLED',version=version+1,cancelled_at=now() WHERE id=$1",[id]);const result=await this.absence(client,id);await this.auth.audit(client,user.id,'approver.absence.cancelled',id,{version:result.version},'approver_absence');return result;
+  });}
   async approvers(user: User) {
-    return (await this.database.pool.query("SELECT id,email FROM erp_users WHERE active AND role='business_approver' AND id<>$1 ORDER BY email",[user.id])).rows;
+    return (await this.database.pool.query("SELECT u.id,u.email FROM erp_users u WHERE u.active AND u.role='business_approver' AND u.id<>$1 AND NOT EXISTS(SELECT 1 FROM erp_approver_absences a WHERE a.approver_id=u.id AND a.status='ACTIVE' AND a.starts_at<=clock_timestamp() AND a.ends_at>clock_timestamp()) ORDER BY u.email",[user.id])).rows;
   }
   private async references(client: PoolClient, input: PurchaseRequestInput) {
     const supplier = input.supplierId ? (await client.query<Supplier>(`SELECT ${supplierColumns} FROM erp_suppliers WHERE id=$1 FOR SHARE`,[input.supplierId])).rows[0] : null;
@@ -358,9 +409,27 @@ export class ProcurementService {
       if (input.approverId===before.requesterId) throw new ForbiddenException('Choose an independent approver. You cannot approve your own request.');
       const approver=(await client.query<{active:boolean;role:Role}>('SELECT active,role FROM erp_users WHERE id=$1 FOR SHARE',[input.approverId])).rows[0];
       if (!approver?.active || !rolePermissions[approver.role].includes('requests.decide')) throw new ConflictException('Select an active business approver.');
+      await this.checkAvailability(client,input.approverId);
+      await this.checkRequestAuthority(client,before,input.approverId);
       await this.checkActiveReferences(client,before,true);
       await client.query("UPDATE erp_purchase_requests SET status='SUBMITTED',approver_id=$2,submitted_at=now(),version=version+1,updated_at=now() WHERE id=$1",[id,input.approverId]);
       const record=await this.request(client,id); await this.history(client,user,'purchase_request',record,'submitted'); return record;
+    });
+  }
+  async submitAutomatically(user:User,id:string,input:{version:number},key:string){
+    return this.write(user,key,`request.auto-submit:${id}`,input,'requests.create',async(client,current)=>{
+      const before=await this.lockRequest(client,current,id,input.version);
+      if(before.requesterId!==user.id)throw new ForbiddenException('Only the requester may submit this request.');
+      if(before.status!=='DRAFT')throw new ConflictException('Only a draft can be submitted.');
+      const policy=(await client.query<{enabled:boolean;version:number}>('SELECT enabled,version FROM erp_request_authority_policy WHERE id=1 FOR SHARE')).rows[0];
+      if(!policy.enabled)throw new ConflictException('Automatic assignment requires enabled purchase request authority limits.');
+      if(before.currency!=='INR')throw new ConflictException('Automatic assignment supports INR requests only.');
+      const candidate=(await client.query<{id:string}>(`SELECT u.id FROM erp_users u JOIN erp_request_approver_limits l ON l.user_id=u.id WHERE u.active AND u.role='business_approver' AND u.id<>$1 AND l.limit_inr >= $2::numeric AND NOT EXISTS(SELECT 1 FROM erp_approver_absences a WHERE a.approver_id=u.id AND a.status='ACTIVE' AND a.starts_at<=clock_timestamp() AND a.ends_at>clock_timestamp()) ORDER BY l.limit_inr,u.email,u.id LIMIT 1 FOR SHARE OF u`,[before.requesterId,before.estimatedTotal])).rows[0];
+      if(!candidate)throw new ConflictException('No active independent approver has sufficient configured authority.');
+      await this.checkAvailability(client,candidate.id);
+      await this.checkActiveReferences(client,before,true);
+      await client.query("UPDATE erp_purchase_requests SET status='SUBMITTED',approver_id=$2,submitted_at=now(),version=version+1,updated_at=now() WHERE id=$1",[id,candidate.id]);
+      const record=await this.request(client,id);await this.history(client,user,'purchase_request',record,'submitted',{automaticAssignment:true,selection:'lowest_sufficient_limit',authorityPolicyVersion:policy.version});return record;
     });
   }
   async withdraw(user: User,id: string,input: {version:number},key: string) {
@@ -381,8 +450,39 @@ export class ProcurementService {
       if (input.approverId===before.approverId) throw new ConflictException('Choose a different approver.');
       const approver=(await client.query<{active:boolean;role:Role}>('SELECT active,role FROM erp_users WHERE id=$1 FOR SHARE',[input.approverId])).rows[0];
       if (!approver?.active || !rolePermissions[approver.role].includes('requests.decide')) throw new ConflictException('Select an active business approver.');
+      await this.checkAvailability(client,input.approverId);
+      await this.checkRequestAuthority(client,before,input.approverId);
       await client.query('UPDATE erp_purchase_requests SET approver_id=$2,version=version+1,updated_at=now() WHERE id=$1',[id,input.approverId]);
       const record=await this.request(client,id); await this.history(client,user,'purchase_request',record,'reassigned'); return record;
+    });
+  }
+  async escalate(user:User,id:string,input:{version:number;approverId:string;reason:string;confirmed:true},key:string){
+    return this.write(user,key,`request.escalate:${id}`,input,'orders.manage',async (client,current)=>{
+      const before=await this.lockRequest(client,current,id,input.version);
+      if(before.status!=='SUBMITTED'||!before.approverId)throw new ConflictException('Only an assigned submitted request can be escalated.');
+      if(user.id===before.requesterId||user.id===before.approverId||input.approverId===before.requesterId||input.approverId===user.id)throw new ForbiddenException('Choose an independent escalation reviewer and approver.');
+      if(input.approverId===before.approverId)throw new ConflictException('Choose a different approver.');
+      const next=(await client.query<{active:boolean;role:Role}>('SELECT active,role FROM erp_users WHERE id=$1 FOR SHARE',[input.approverId])).rows[0];
+      if(!next?.active||!rolePermissions[next.role].includes('requests.decide'))throw new ConflictException('Select an active business approver.');
+      await this.checkAvailability(client,input.approverId);await this.checkRequestAuthority(client,before,input.approverId);
+      await client.query('UPDATE erp_purchase_requests SET approver_id=$2,version=version+1,updated_at=now() WHERE id=$1',[id,input.approverId]);
+      const record=await this.request(client,id);await this.history(client,user,'purchase_request',record,'reassigned',{reason:input.reason,previousApproverId:before.approverId,escalation:true,policyReviewConfirmed:true});await this.auth.audit(client,user.id,'purchase_request.escalated',id,{reason:input.reason,previousApproverId:before.approverId,approverId:input.approverId,policyReviewConfirmed:true},'purchase_request');return record;
+    });
+  }
+  async recoverApprover(user:User,id:string,input:{version:number;approverId:string;reason:string},key:string) {
+    return this.write(user,key,`request.recover-approver:${id}`,input,'orders.manage',async (client,current)=>{
+      const before=await this.lockRequest(client,current,id,input.version);
+      if(before.status!=='SUBMITTED'||!before.approverId)throw new ConflictException('Only an assigned submitted request can be recovered.');
+      const previous=(await client.query<{active:boolean;role:Role}>('SELECT active,role FROM erp_users WHERE id=$1 FOR SHARE',[before.approverId])).rows[0];
+      if(previous?.active&&rolePermissions[previous.role].includes('requests.decide')&&!(await this.unavailable(client,before.approverId)))throw new ConflictException('The current approver remains active and available; use requester reassignment or approver handoff.');
+      if(input.approverId===before.requesterId||input.approverId===user.id)throw new ForbiddenException('Choose an independent approver.');
+      if(input.approverId===before.approverId)throw new ConflictException('Choose a different approver.');
+      const next=(await client.query<{active:boolean;role:Role}>('SELECT active,role FROM erp_users WHERE id=$1 FOR SHARE',[input.approverId])).rows[0];
+      if(!next?.active||!rolePermissions[next.role].includes('requests.decide'))throw new ConflictException('Select an active business approver.');
+      await this.checkAvailability(client,input.approverId);
+      await this.checkRequestAuthority(client,before,input.approverId);
+      await client.query('UPDATE erp_purchase_requests SET approver_id=$2,version=version+1,updated_at=now() WHERE id=$1',[id,input.approverId]);
+      const record=await this.request(client,id);await this.history(client,user,'purchase_request',record,'reassigned',{reason:input.reason,previousApproverId:before.approverId,recovery:true});return record;
     });
   }
   async handoff(user:User,id:string,input:{version:number;approverId:string;reason:string},key:string) {
@@ -394,6 +494,8 @@ export class ProcurementService {
       if(input.approverId===user.id)throw new ConflictException('Choose a different approver.');
       const next=(await client.query<{active:boolean;role:Role}>('SELECT active,role FROM erp_users WHERE id=$1 FOR SHARE',[input.approverId])).rows[0];
       if(!next?.active||!rolePermissions[next.role].includes('requests.decide'))throw new ConflictException('Select an active business approver.');
+      await this.checkAvailability(client,input.approverId);
+      await this.checkRequestAuthority(client,before,input.approverId);
       await client.query('UPDATE erp_purchase_requests SET approver_id=$2,version=version+1,updated_at=now() WHERE id=$1',[id,input.approverId]);
       const record=await this.request(client,id);await this.history(client,user,'purchase_request',record,'approval_handoff',{reason:input.reason,previousApproverId:user.id});return record;
     });
@@ -404,7 +506,7 @@ export class ProcurementService {
       if (before.requesterId===user.id) throw new ForbiddenException('You cannot decide your own purchase request.');
       if (before.approverId!==user.id) throw new ForbiddenException('Only the assigned approver may decide this request.');
       if (before.status!=='SUBMITTED') throw new ConflictException('Only a submitted request can be approved or rejected.');
-      if (input.decision==='APPROVED') await this.checkActiveReferences(client,before,false);
+      if (input.decision==='APPROVED') {await this.checkRequestAuthority(client,before,user.id);await this.checkActiveReferences(client,before,false);}
       await client.query('UPDATE erp_purchase_requests SET status=$2,decision_reason=$3,decided_at=now(),version=version+1,updated_at=now() WHERE id=$1',[id,input.decision,input.reason]);
       const record=await this.request(client,id); await this.history(client,user,'purchase_request',record,input.decision==='APPROVED'?'approved':'rejected'); return record;
     });

@@ -82,7 +82,7 @@ Movements are immutable. Corrections are new explained adjustments at current co
 
 **Bank statements** supports manual entry of 0–100 signed statement lines, inclusive dates and opening/closing balances. Positive amounts increase the bank asset; negative amounts reduce it. Statement arithmetic must agree before saving; periods cannot overlap for the same bank account. Edit a draft to correct entry errors; revision clears all matches and retains the previous version in history.
 
-Match each statement line to one posted bank line with the same signed amount. A journal line can be matched once; earlier outstanding lines may clear later. Finalisation requires opening continuity and statement closing plus outstanding ledger items to agree with the ledger. Finalised statements/matches are immutable. Bank imports and split/combined matching remain future work. See [trade workflows](TRADE_WORKFLOWS.md) for current rules.
+Match each statement line to one posted bank line with the same signed amount, or manually group several same-sign ledger lines with the exact combined amount. A journal line can be matched once; earlier outstanding lines may clear later. Finalisation requires opening continuity and statement closing plus outstanding ledger items to agree with the ledger. Finalised statements/matches are immutable. A bounded statement CSV preview is supported; partial allocations and bank connectivity remain future work. See [trade workflows](TRADE_WORKFLOWS.md) for current rules.
 
 ## Atomicity, retry, history and API
 
@@ -103,3 +103,16 @@ Orders, partial/damaged receipts, supplier invoice allocation, two-person paymen
 Reviewed 17 November 2026. The [module roadmap](ERP_MODULE_ROADMAP.md) extends these foundations rather than creating new books or a second stock ledger. MOD-FIN-01/02 cover reviewed corrections/opening migration, cost centres/budgets, bank-file matching and reports. MOD-SLS-02 introduces reservations and dispatch/COGS with Sales; MOD-SCM-01/02 later add replenishment, sourcing, quality/returns and independent count adjustment.
 
 Reservations must remain distinct from on-hand stock and valuation; dispatch atomically consumes eligible commitments and posts its stock/cost source. Quarantine/release and returns need explicit available-versus-valued quantity rules and reviewed original/current-cost variance. HR expense claims require an employee-payable control and Finance settlement rules; Marketing uses permitted expense/revenue attribution. Follow the [proposed posting review](ACCOUNTING_POSTINGS.md#proposed-module-posting-review) before implementation. Existing INR, weighted average, negative-stock block, control-account restrictions and current UI steps remain unchanged.
+
+### Grouped bank statement matching
+
+Accountants may manually match one statement line to two or more posted bank ledger lines from the same account through the statement cutoff. Each entry must have the same sign as the statement line and their exact sum must equal it. Review source evidence and explicitly confirm before saving. The server checks current statement version, eligibility and uniqueness and records the action; a draft group can be replaced or removed, while finalised groups are immutable. Existing one-to-one matches migrate into the same match table. Matching is not a journal posting or bank instruction. The inverse grouping of multiple statement lines to one ledger line is supported in schema 20; partial allocations remain unsupported. This practice is consistent with [Microsoft Business Central manual reconciliation](https://learn.microsoft.com/en-gb/dynamics365/business-central/bank-how-reconcile-bank-accounts-separately). Schema 19 requires a backup, tested upgrade and matching desktop/server versions.
+
+
+### Split bank transaction matching (schema 20)
+
+Accountants can match two or more unmatched, same-sign statement lines in one draft statement to one unmatched posted bank ledger line when the exact total agrees. Review the source evidence and confirm explicitly. Removing any member removes the whole group; finalised groups are immutable. The same ledger line cannot be reused in another application match. Groups cannot span statements and partial allocations are unsupported. Matching creates no posting or bank instruction. Back up and rehearse migration to schema 20; deploy matching client and server together.
+
+Bank statement CSV import supports explicit per-file column mapping for a signed amount or separate nonnegative debit/credit columns. Dates remain ISO, amounts use plain INR decimals, and each split row must contain exactly one positive value. Preview requires replacement confirmation and creates no statement; reconcile the original file and balances before saving. No bank connectivity, implicit date conversion or migration is added.
+
+The Accounting & stock overview keeps workspace counts under **Workspace status**; the setup warning remains visible. Expand the summary to see role-permitted counts.

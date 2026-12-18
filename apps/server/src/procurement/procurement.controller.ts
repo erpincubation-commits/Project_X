@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import {approvalCyclesQuery} from '@erp/contracts';
-import { supplierInput, supplierUpdateInput, supplierDuplicateQuery, supplierPageInput, supplierQualificationInput, supplierQualificationDecision, itemInput, itemUpdateInput, purchaseRequestInput, purchaseRequestUpdateInput, submitRequestInput, handoffRequestInput, withdrawRequestInput, decideRequestInput, procurementPageInput, approvalWorkloadQuery, supplierQuoteInput, withdrawQuoteInput, recommendQuoteInput } from '@erp/contracts';
+import { supplierInput, supplierUpdateInput, supplierDuplicateQuery, supplierPageInput, supplierQualificationInput, supplierQualificationDecision, itemInput, itemUpdateInput, purchaseRequestInput, purchaseRequestUpdateInput, submitRequestInput, handoffRequestInput, escalateRequestInput, withdrawRequestInput, decideRequestInput, procurementPageInput, approvalWorkloadQuery, supplierQuoteInput, withdrawQuoteInput, recommendQuoteInput, requestAuthorityUpdate, requestAuthorityDecision, approverAbsenceInput } from '@erp/contracts';
 import { AuthGuard, AuthRequest } from '../auth/auth.guard';
 import { PermissionsGuard, RequirePermissions } from '../auth/permissions.guard';
 import { parse } from '../common/validation';
@@ -12,6 +12,12 @@ const id = (value: unknown) => parse(z.uuid(),value);
 @UseGuards(AuthGuard,PermissionsGuard)
 export class ProcurementController {
   constructor(private readonly service: ProcurementService) {}
+  @Get('approver-absences') @RequirePermissions('requests.decide') listApproverAbsences(@Req() r:AuthRequest){return this.service.listApproverAbsences(r.user);}
+  @Post('approver-absences') @RequirePermissions('requests.decide') createApproverAbsence(@Req() r:AuthRequest,@Body() body:unknown,@Headers('idempotency-key') key:unknown){return this.service.createApproverAbsence(r.user,parse(approverAbsenceInput,body),id(key));}
+  @Post('approver-absences/:id/cancel') @RequirePermissions('requests.decide') cancelApproverAbsence(@Req() r:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown){return this.service.cancelApproverAbsence(r.user,id(value),parse(withdrawRequestInput,body),id(key));}
+  @Get('request-authority') @RequirePermissions('users.manage') requestAuthority(@Req() r:AuthRequest){return this.service.getRequestAuthority(r.user);}
+  @Post('request-authority') @RequirePermissions('users.manage') updateRequestAuthority(@Req() r:AuthRequest,@Body() body:unknown,@Headers('idempotency-key') key:unknown){return this.service.updateRequestAuthority(r.user,parse(requestAuthorityUpdate,body),id(key));}
+  @Post('request-authority/:id/decision') @RequirePermissions('users.manage') decideRequestAuthority(@Req() r:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown){return this.service.decideRequestAuthority(r.user,id(value),parse(requestAuthorityDecision,body),id(key));}
   @Get('suppliers') @RequirePermissions('masters.read')
   suppliers(@Req() req: AuthRequest,@Query() query: unknown) { return this.service.listMasters('supplier',req.user,parse(supplierPageInput,query)); }
   @Get('suppliers/possible-duplicates') @RequirePermissions('masters.manage')
@@ -24,6 +30,8 @@ export class ProcurementController {
   updateSupplier(@Req() req: AuthRequest,@Param('id') value: unknown,@Body() body: unknown,@Headers('idempotency-key') key: unknown) { return this.service.updateMaster('supplier',req.user,id(value),parse(supplierUpdateInput,body),id(key)); }
   @Get('suppliers/:id/qualification') @RequirePermissions('masters.history')
   supplierQualification(@Param('id') value:unknown) { return this.service.getSupplierQualification(id(value)); }
+  @Get('suppliers/:id/qualification/history') @RequirePermissions('masters.history')
+  supplierQualificationHistory(@Param('id') value:unknown) { return this.service.supplierQualificationHistory(id(value)); }
   @Post('suppliers/:id/qualification') @RequirePermissions('masters.manage')
   submitSupplierQualification(@Req() req:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown) { return this.service.submitSupplierQualification(req.user,id(value),parse(supplierQualificationInput,body),id(key)); }
   @Post('suppliers/:id/qualification/decision') @RequirePermissions('users.manage')
@@ -62,12 +70,18 @@ export class ProcurementController {
   createRequest(@Req() req: AuthRequest,@Body() body: unknown,@Headers('idempotency-key') key: unknown) { return this.service.createRequest(req.user,parse(purchaseRequestInput,body),id(key)); }
   @Patch('requests/:id') @RequirePermissions('requests.create')
   updateRequest(@Req() req: AuthRequest,@Param('id') value: unknown,@Body() body: unknown,@Headers('idempotency-key') key: unknown) { return this.service.updateRequest(req.user,id(value),parse(purchaseRequestUpdateInput,body),id(key)); }
+  @Post('requests/:id/auto-submit') @RequirePermissions('requests.create')
+  autoSubmit(@Req() req:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown){return this.service.submitAutomatically(req.user,id(value),parse(withdrawRequestInput,body),id(key));}
   @Post('requests/:id/submit') @RequirePermissions('requests.create')
   submit(@Req() req: AuthRequest,@Param('id') value: unknown,@Body() body: unknown,@Headers('idempotency-key') key: unknown) { return this.service.submit(req.user,id(value),parse(submitRequestInput,body),id(key)); }
   @Post('requests/:id/withdraw') @RequirePermissions('requests.create')
   withdraw(@Req() req: AuthRequest,@Param('id') value: unknown,@Body() body: unknown,@Headers('idempotency-key') key: unknown) { return this.service.withdraw(req.user,id(value),parse(withdrawRequestInput,body),id(key)); }
   @Post('requests/:id/reassign') @RequirePermissions('requests.create')
   reassign(@Req() req: AuthRequest,@Param('id') value: unknown,@Body() body: unknown,@Headers('idempotency-key') key: unknown) { return this.service.reassign(req.user,id(value),parse(submitRequestInput,body),id(key)); }
+  @Post('requests/:id/escalate') @RequirePermissions('orders.manage')
+  escalate(@Req() req:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown) { return this.service.escalate(req.user,id(value),parse(escalateRequestInput,body),id(key)); }
+  @Post('requests/:id/recover-approver') @RequirePermissions('orders.manage')
+  recoverApprover(@Req() req:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown) { return this.service.recoverApprover(req.user,id(value),parse(handoffRequestInput,body),id(key)); }
   @Post('requests/:id/handoff') @RequirePermissions('requests.decide')
   handoff(@Req() req:AuthRequest,@Param('id') value:unknown,@Body() body:unknown,@Headers('idempotency-key') key:unknown) { return this.service.handoff(req.user,id(value),parse(handoffRequestInput,body),id(key)); }
   @Post('requests/:id/decide') @RequirePermissions('requests.decide')

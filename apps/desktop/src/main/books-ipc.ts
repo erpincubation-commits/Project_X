@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { booksSetupInput, accountInput, accountUpdateInput, periodInput, periodStateInput, journalInput, journalUpdateInput, postJournalInput, reverseJournalInput, warehouseInput, warehouseUpdateInput, stockMovementInput, bankReconciliationInput, bankReconciliationUpdateInput, bankMatchInput } from '@erp/contracts';
+import { booksSetupInput, accountInput, accountUpdateInput, periodInput, periodStateInput, journalInput, journalUpdateInput, postJournalInput, reverseJournalInput, warehouseInput, warehouseUpdateInput, stockMovementInput, bankReconciliationInput, bankReconciliationUpdateInput, bankMatchInput, bankGroupMatchInput, bankSplitMatchInput, bankSuggestedMatchesInput } from '@erp/contracts';
 import type { ApiClient } from './api-client';
 type Register=(channel:string,action:(...args:any[])=>unknown)=>void;
 export function registerBooksIPC(handle:Register,api:ApiClient){
@@ -28,6 +28,9 @@ export function registerBooksIPC(handle:Register,api:ApiClient){
  register('bank',z.tuple([id]),id=>api.getBankReconciliation(id));
  register('bank-create',z.tuple([bankReconciliationInput,id]),(input,key)=>api.createBankReconciliation(input,key));
  register('bank-update',z.tuple([id,bankReconciliationUpdateInput,id]),(id,input,key)=>api.updateBankReconciliation(id,input,key));
+ register('bank-suggested-matches',z.tuple([id,bankSuggestedMatchesInput,id]),(id,input,key)=>api.applySuggestedBankMatches(id,input,key));
+ register('bank-split-match',z.tuple([id,bankSplitMatchInput,id]),(id,input,key)=>api.matchBankSplit(id,input,key));
+ register('bank-group-match',z.tuple([id,bankGroupMatchInput,id]),(id,input,key)=>api.matchBankGroup(id,input,key));
  register('bank-match',z.tuple([id,bankMatchInput,id]),(id,input,key)=>api.matchBankLine(id,input,key));
  register('bank-finalise',z.tuple([id,postJournalInput,id]),(id,input,key)=>api.finaliseBankReconciliation(id,input,key));
  register('history',z.tuple([z.enum(['books','account','period','journal','warehouse','stock_movement','bank_reconciliation']),id]),(kind,id)=>api.booksHistory(kind,id));

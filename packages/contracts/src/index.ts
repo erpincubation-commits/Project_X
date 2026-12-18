@@ -1,9 +1,12 @@
+export * from './invoice-source-resolver';
 import { z } from 'zod';
 import type { Page, Supplier, Item, SupplierInput, ItemInput, SupplierUpdateInput, ItemUpdateInput, ProcurementQuery, PurchaseRequest, PurchaseRequestInput, PurchaseRequestUpdateInput, SubmitRequestInput, DecideRequestInput, RecordHistory, Approver } from './procurement';
 export * from './procurement';
 export * from './books';
 export * from './trade';
 export * from './invoice-import';
+export * from './bank-statement-csv';
+export * from './bank-match-suggestions';
 export * from './operations';
 import type { OperationsAPI } from './operations';
 import type { BooksAPI } from './books';
@@ -78,7 +81,8 @@ export interface DesktopAPI extends BooksAPI, TradeAPI, OperationsAPI {
   findSupplierDuplicates(query: import('./procurement').SupplierDuplicateQuery): Promise<Result<import('./procurement').SupplierDuplicateResult>>;
   createSupplier(input: SupplierInput, requestId: string): Promise<Result<Supplier>>;
   updateSupplier(id: string, input: SupplierUpdateInput, requestId: string): Promise<Result<Supplier>>;
-  supplierQualification(id:string):Promise<Result<{qualification:import('./procurement').SupplierQualification|null}>>;
+  supplierQualification(id:string):Promise<Result<{supplier:import('./procurement').Supplier;qualification:import('./procurement').SupplierQualification|null}>>;
+  supplierQualificationHistory(id:string):Promise<Result<import('./procurement').SupplierQualificationHistory>>;
   submitSupplierQualification(id:string,input:import('./procurement').SupplierQualificationInput,requestId:string):Promise<Result<import('./procurement').SupplierQualification>>;
   decideSupplierQualification(id:string,input:import('./procurement').SupplierQualificationDecision,requestId:string):Promise<Result<import('./procurement').SupplierQualification>>;
   listItems(query: Partial<ProcurementQuery>): Promise<Result<Page<Item>>>;
@@ -88,9 +92,16 @@ export interface DesktopAPI extends BooksAPI, TradeAPI, OperationsAPI {
   getPurchaseRequest(id: string): Promise<Result<PurchaseRequest>>;
   createPurchaseRequest(input: PurchaseRequestInput, requestId: string): Promise<Result<PurchaseRequest>>;
   updatePurchaseRequest(id: string, input: PurchaseRequestUpdateInput, requestId: string): Promise<Result<PurchaseRequest>>;
+  autoSubmitPurchaseRequest(id:string,input:{version:number},requestId:string):Promise<Result<PurchaseRequest>>;
   submitPurchaseRequest(id: string, input: SubmitRequestInput, requestId: string): Promise<Result<PurchaseRequest>>;
   withdrawPurchaseRequest(id: string, input: { version: number }, requestId: string): Promise<Result<PurchaseRequest>>;
   purchaseRequestOverview(): Promise<Result<import('./procurement').RequestOverview>>;
+  decideRequestAuthority(id:string,input:import('./procurement').RequestAuthorityDecision,key:string):Promise<Result<import('./procurement').RequestAuthorityPolicy>>;
+  listApproverAbsences():Promise<Result<import('./procurement').ApproverAbsence[]>>;
+  createApproverAbsence(input:import('./procurement').ApproverAbsenceInput,key:string):Promise<Result<import('./procurement').ApproverAbsence>>;
+  cancelApproverAbsence(id:string,input:{version:number},key:string):Promise<Result<import('./procurement').ApproverAbsence>>;
+  requestAuthority():Promise<Result<import('./procurement').RequestAuthorityPolicy>>;
+  updateRequestAuthority(input:import('./procurement').RequestAuthorityUpdate,key:string):Promise<Result<import('./procurement').RequestAuthorityPolicy>>;
   approvalWorkload(page:number): Promise<Result<import('./procurement').ApprovalWorkload>>;
   approvalHolding(input:{from:string;to:string;page:number}):Promise<Result<import('./procurement').ApprovalHolding>>;
   approvalCycles(input:{from:string;to:string;page:number}):Promise<Result<import('./procurement').ApprovalCycles>>;
@@ -100,6 +111,8 @@ export interface DesktopAPI extends BooksAPI, TradeAPI, OperationsAPI {
   createSupplierQuote(input:import('./procurement').SupplierQuoteInput,requestId:string): Promise<Result<import('./procurement').SupplierQuote>>;
   withdrawSupplierQuote(id:string,input:import('./procurement').WithdrawQuoteInput,requestId:string): Promise<Result<import('./procurement').SupplierQuote>>;
   reassignPurchaseRequest(id: string, input: SubmitRequestInput, requestId: string): Promise<Result<PurchaseRequest>>;
+  escalatePurchaseRequest(id:string,input:import('./procurement').EscalateRequestInput,requestId:string):Promise<Result<PurchaseRequest>>;
+  recoverPurchaseRequestApprover(id:string,input:import('./procurement').HandoffRequestInput,requestId:string):Promise<Result<PurchaseRequest>>;
   handoffPurchaseRequest(id:string,input:import('./procurement').HandoffRequestInput,requestId:string):Promise<Result<PurchaseRequest>>;
   decidePurchaseRequest(id: string, input: DecideRequestInput, requestId: string): Promise<Result<PurchaseRequest>>;
   listApprovers(): Promise<Result<Approver[]>>;

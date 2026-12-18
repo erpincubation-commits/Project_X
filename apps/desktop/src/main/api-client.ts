@@ -114,7 +114,8 @@ export class ApiClient implements BooksAPI {
   findSupplierDuplicates(query: import('@erp/contracts').SupplierDuplicateQuery) { return this.request<import('@erp/contracts').SupplierDuplicateResult>('/procurement/suppliers/duplicate-check','POST',query); }
   createSupplier(input: SupplierInput,key: string) { return this.request<Supplier>('/procurement/suppliers','POST',input,key); }
   updateSupplier(id: string,input: SupplierUpdateInput,key: string) { return this.request<Supplier>(`/procurement/suppliers/${id}`,'PATCH',input,key); }
-  supplierQualification(id:string) {return this.request<{qualification:import('@erp/contracts').SupplierQualification|null}>(`/procurement/suppliers/${id}/qualification`);}
+  supplierQualification(id:string) {return this.request<{supplier:import('@erp/contracts').Supplier;qualification:import('@erp/contracts').SupplierQualification|null}>(`/procurement/suppliers/${id}/qualification`);}
+  supplierQualificationHistory(id:string) {return this.request<import('@erp/contracts').SupplierQualificationHistory>(`/procurement/suppliers/${id}/qualification/history`);}
   submitSupplierQualification(id:string,input:import('@erp/contracts').SupplierQualificationInput,key:string) {return this.request<import('@erp/contracts').SupplierQualification>(`/procurement/suppliers/${id}/qualification`,'POST',input,key);}
   decideSupplierQualification(id:string,input:import('@erp/contracts').SupplierQualificationDecision,key:string) {return this.request<import('@erp/contracts').SupplierQualification>(`/procurement/suppliers/${id}/qualification/decision`,'POST',input,key);}
   listItems(query: Partial<ProcurementQuery>) { return this.request<Page<Item>>(`/procurement/items?${this.query(query)}`); }
@@ -124,9 +125,16 @@ export class ApiClient implements BooksAPI {
   getPurchaseRequest(id: string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}`); }
   createPurchaseRequest(input: PurchaseRequestInput,key: string) { return this.request<PurchaseRequest>('/procurement/requests','POST',input,key); }
   updatePurchaseRequest(id: string,input: PurchaseRequestUpdateInput,key: string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}`,'PATCH',input,key); }
+  autoSubmitPurchaseRequest(id:string,input:{version:number},key:string){return this.request<PurchaseRequest>(`/procurement/requests/${id}/auto-submit`,'POST',input,key);}
   submitPurchaseRequest(id: string,input: SubmitRequestInput,key: string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/submit`,'POST',input,key); }
   withdrawPurchaseRequest(id: string,input: {version:number},key: string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/withdraw`,'POST',input,key); }
   purchaseRequestOverview() { return this.request<import('@erp/contracts').RequestOverview>('/procurement/request-overview','GET'); }
+  decideRequestAuthority(id:string,input:import('@erp/contracts').RequestAuthorityDecision,key:string){return this.request<import('@erp/contracts').RequestAuthorityPolicy>(`/procurement/request-authority/${id}/decision`,'POST',input,key);}
+  listApproverAbsences(){return this.request<import('@erp/contracts').ApproverAbsence[]>('/procurement/approver-absences','GET');}
+  createApproverAbsence(input:import('@erp/contracts').ApproverAbsenceInput,key:string){return this.request<import('@erp/contracts').ApproverAbsence>('/procurement/approver-absences','POST',input,key);}
+  cancelApproverAbsence(id:string,input:{version:number},key:string){return this.request<import('@erp/contracts').ApproverAbsence>(`/procurement/approver-absences/${id}/cancel`,'POST',input,key);}
+  requestAuthority(){return this.request<import('@erp/contracts').RequestAuthorityPolicy>('/procurement/request-authority','GET');}
+  updateRequestAuthority(input:import('@erp/contracts').RequestAuthorityUpdate,key:string){return this.request<import('@erp/contracts').RequestAuthorityPolicy>('/procurement/request-authority','POST',input,key);}
   approvalWorkload(page:number) { return this.request<import('@erp/contracts').ApprovalWorkload>(`/procurement/approval-workload?page=${page}`,'GET'); }
   approvalHolding(input:{from:string;to:string;page:number}){return this.request<import('@erp/contracts').ApprovalHolding>(`/procurement/approval-holding?${new URLSearchParams({from:input.from,to:input.to,page:String(input.page)})}`);}
   approvalCycles(input:{from:string;to:string;page:number}){return this.request<import('@erp/contracts').ApprovalCycles>(`/procurement/approval-cycles?${new URLSearchParams({from:input.from,to:input.to,page:String(input.page)})}`);}
@@ -136,6 +144,8 @@ export class ApiClient implements BooksAPI {
   createSupplierQuote(input:import('@erp/contracts').SupplierQuoteInput,key:string) { return this.request<import('@erp/contracts').SupplierQuote>('/procurement/quotes','POST',input,key); }
   withdrawSupplierQuote(id:string,input:import('@erp/contracts').WithdrawQuoteInput,key:string) { return this.request<import('@erp/contracts').SupplierQuote>(`/procurement/quotes/${id}/withdraw`,'POST',input,key); }
   reassignPurchaseRequest(id: string,input: SubmitRequestInput,key: string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/reassign`,'POST',input,key); }
+  escalatePurchaseRequest(id:string,input:import('@erp/contracts').EscalateRequestInput,key:string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/escalate`,'POST',input,key); }
+  recoverPurchaseRequestApprover(id:string,input:import('@erp/contracts').HandoffRequestInput,key:string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/recover-approver`,'POST',input,key); }
   handoffPurchaseRequest(id:string,input:import('@erp/contracts').HandoffRequestInput,key:string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/handoff`,'POST',input,key); }
   decidePurchaseRequest(id: string,input: DecideRequestInput,key: string) { return this.request<PurchaseRequest>(`/procurement/requests/${id}/decide`,'POST',input,key); }
   listApprovers() { return this.request<Approver[]>('/procurement/approvers'); }
@@ -162,6 +172,9 @@ export class ApiClient implements BooksAPI {
   getBankReconciliation(id:string){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}`);}
   createBankReconciliation(...[input,key]:Parameters<BooksAPI['createBankReconciliation']>){return this.request<BankReconciliation>('/books/bank-reconciliations','POST',input,key);}
   updateBankReconciliation(...[id,input,key]:Parameters<BooksAPI['updateBankReconciliation']>){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}`,'PATCH',input,key);}
+  applySuggestedBankMatches(...[id,input,key]:Parameters<BooksAPI['applySuggestedBankMatches']>){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}/suggested-matches`,'POST',input,key);}
+  matchBankSplit(...[id,input,key]:Parameters<BooksAPI['matchBankSplit']>){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}/split-match`,'POST',input,key);}
+  matchBankGroup(...[id,input,key]:Parameters<BooksAPI['matchBankGroup']>){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}/group-match`,'POST',input,key);}
   matchBankLine(...[id,input,key]:Parameters<BooksAPI['matchBankLine']>){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}/match`,'POST',input,key);}
   finaliseBankReconciliation(...[id,input,key]:Parameters<BooksAPI['finaliseBankReconciliation']>){return this.request<BankReconciliation>(`/books/bank-reconciliations/${id}/finalise`,'POST',input,key);}
   booksHistory(...[kind,id]:Parameters<BooksAPI['booksHistory']>){return this.request<RecordHistory[]>(`/books/history/${kind}/${id}`);}
@@ -172,14 +185,26 @@ export class ApiClient implements BooksAPI {
   updateTaxCode(...[id,input,key]:Parameters<C.TradeAPI['updateTaxCode']>){return this.request<C.TaxCode>(`/trade/taxes/${id}`, 'PATCH',input,key);}
   listOrders(...[page,filters]:Parameters<C.TradeAPI['listOrders']>){const query=new URLSearchParams({page:String(page)});if(filters?.search)query.set('search',filters.search);if(filters?.status)query.set('status',filters.status);return this.request<C.Page<C.PurchaseOrder>>(`/trade/orders?${query}`);}
   getOrder(...[id]:Parameters<C.TradeAPI['getOrder']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}`);}
+  proposeOrderCommercialChange(...[id,input,key]:Parameters<C.TradeAPI['proposeOrderCommercialChange']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/commercial-change`,'POST',input,key);}
+  decideOrderCommercialChange(...[id,input,key]:Parameters<C.TradeAPI['decideOrderCommercialChange']>){return this.request<C.OrderCommercialDecision>(`/trade/orders/${id}/commercial-change/decision`,'POST',input,key);}
+  previewOrderCommercialChange(...[id,input]:Parameters<C.TradeAPI['previewOrderCommercialChange']>){return this.request<C.OrderCommercialPreview>(`/trade/orders/${id}/commercial-preview`,'POST',input);}
+  proposeOrderRelease(...[id,input,key]:Parameters<C.TradeAPI['proposeOrderRelease']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/release`,'POST',input,key);}
+  decideOrderRelease(...[id,input,key]:Parameters<C.TradeAPI['decideOrderRelease']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/release/decision`,'POST',input,key);}
+  getOrderAllocations(id:string){return this.request<C.OrderAllocationAvailability[]>(`/trade/order-allocations/${id}`);}
   createOrder(...[input,key]:Parameters<C.TradeAPI['createOrder']>){return this.request<C.PurchaseOrder>(`/trade/orders`, 'POST',input,key);}
   cancelOrder(...[id,input,key]:Parameters<C.TradeAPI['cancelOrder']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/cancel`, 'POST',input,key);}
   proposeOrderAmendment(...[id,input,key]:Parameters<C.TradeAPI['proposeOrderAmendment']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/description-amendment`,'POST',input,key);}
   decideOrderAmendment(...[id,input,key]:Parameters<C.TradeAPI['decideOrderAmendment']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/description-amendment/decision`,'POST',input,key);}
   acknowledgeOrder(...[id,input,key]:Parameters<C.TradeAPI['acknowledgeOrder']>){return this.request<C.PurchaseOrder>(`/trade/orders/${id}/acknowledgement`, 'POST',input,key);}
   listReceipts(...[page,filters]:Parameters<C.TradeAPI['listReceipts']>){const query=new URLSearchParams({page:String(page)});if(filters?.search)query.set('search',filters.search);if(filters?.damagedOnly)query.set('damagedOnly','true');if(filters?.entryLagDays&&filters.entryLagDays!=='0')query.set('entryLagDays',filters.entryLagDays);return this.request<C.Page<C.GoodsReceipt>>(`/trade/receipts?${query}`);}
+  listDamageClaimRegister(page:number,filters?:C.DamageClaimFilters){const q=new URLSearchParams({page:String(page)});if(filters?.search)q.set('search',filters.search);if(filters?.status)q.set('status',filters.status);if(filters?.ageDays)q.set('ageDays',filters.ageDays);return this.request<C.Page<C.DamageClaim>>(`/trade/damage-claims?${q}`);}
+  listDamageClaims(id:string){return this.request<C.DamageClaim[]>(`/trade/receipts/${id}/damage-claims`);}
+  createDamageClaim(...[id,input,key]:Parameters<C.TradeAPI['createDamageClaim']>){return this.request<C.DamageClaim>(`/trade/receipts/${id}/damage-claims`,'POST',input,key);}
+  decideDamageClaim(...[id,input,key]:Parameters<C.TradeAPI['decideDamageClaim']>){return this.request<C.DamageClaim>(`/trade/damage-claims/${id}/decision`,'POST',input,key);}
   getReceipt(...[id]:Parameters<C.TradeAPI['getReceipt']>){return this.request<C.GoodsReceipt>(`/trade/receipts/${id}`);}
   createReceipt(...[input,key]:Parameters<C.TradeAPI['createReceipt']>){return this.request<C.GoodsReceipt>(`/trade/receipts`, 'POST',input,key);}
+  supplierActivity(id:string){return this.request<C.SupplierActivitySummary>(`/trade/suppliers/${id}/activity`);}
+  preflightSupplierInvoices(...[input]:Parameters<C.TradeAPI['preflightSupplierInvoices']>){return this.request<C.SupplierInvoicePreflight[]>('/trade/supplier-invoices/preflight','POST',input);}
   listSupplierInvoices(...[page,filters]:Parameters<C.TradeAPI['listSupplierInvoices']>){const query=new URLSearchParams({page:String(page)});if(filters?.search)query.set('search',filters.search);if(filters?.status)query.set('status',filters.status);if(filters?.orderId)query.set('orderId',filters.orderId);return this.request<C.Page<C.TradeInvoice>>(`/trade/supplier-invoices?${query}`);}
   getSupplierInvoice(...[id]:Parameters<C.TradeAPI['getSupplierInvoice']>){return this.request<C.TradeInvoice>(`/trade/supplier-invoices/${id}`);}
   createSupplierInvoice(...[input,key]:Parameters<C.TradeAPI['createSupplierInvoice']>){return this.request<C.TradeInvoice>(`/trade/supplier-invoices`, 'POST',input,key);}
@@ -195,11 +220,13 @@ export class ApiClient implements BooksAPI {
   updateCustomerInvoice(...[id,input,key]:Parameters<C.TradeAPI['updateCustomerInvoice']>){return this.request<C.TradeInvoice>(`/trade/customer-invoices/${id}`, 'PATCH',input,key);}
   postCustomerInvoice(...[id,input,key]:Parameters<C.TradeAPI['postCustomerInvoice']>){return this.request<C.TradeInvoice>(`/trade/customer-invoices/${id}/post`, 'POST',input,key);}
   voidInvoice(...[id,input,key]:Parameters<C.TradeAPI['voidInvoice']>){return this.request<C.TradeInvoice>(`/trade/invoices/${id}/void`, 'POST',input,key);}
-  listPayments(...[page,pendingOnly,filters]:Parameters<C.TradeAPI['listPayments']>){const query=new URLSearchParams({page:String(page)});if(pendingOnly)query.set('pendingOnly','true');if(filters?.search)query.set('search',filters.search);if(filters?.status)query.set('status',filters.status);return this.request<C.Page<C.PaymentBatch>>(`/trade/payments?${query}`);}
+  listPayments(...[page,pendingOnly,filters]:Parameters<C.TradeAPI['listPayments']>){const query=new URLSearchParams({page:String(page)});if(pendingOnly)query.set('pendingOnly','true');if(filters?.search)query.set('search',filters.search);if(filters?.status)query.set('status',filters.status);if(filters?.invoiceId)query.set('invoiceId',filters.invoiceId);return this.request<C.Page<C.PaymentBatch>>(`/trade/payments?${query}`);}
   getPayment(...[id]:Parameters<C.TradeAPI['getPayment']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}`);}
   createPayment(...[input,key]:Parameters<C.TradeAPI['createPayment']>){return this.request<C.PaymentBatch>(`/trade/payments`, 'POST',input,key);}
   updatePayment(...[id,input,key]:Parameters<C.TradeAPI['updatePayment']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}`, 'PATCH',input,key);}
   submitPayment(...[id,input,key]:Parameters<C.TradeAPI['submitPayment']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}/submit`, 'POST',input,key);}
+  recoverPaymentApprovers(...[id,input,key]:Parameters<C.TradeAPI['recoverPaymentApprovers']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}/recover-approvers`,'POST',input,key);}
+  reassignPaymentApprovers(...[id,input,key]:Parameters<C.TradeAPI['reassignPaymentApprovers']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}/reassign-approvers`,'POST',input,key);}
   decidePayment(...[id,input,key]:Parameters<C.TradeAPI['decidePayment']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}/decide`, 'POST',input,key);}
   executePayment(...[id,input,key]:Parameters<C.TradeAPI['executePayment']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}/execute`, 'POST',input,key);}
   cancelPayment(...[id,input,key]:Parameters<C.TradeAPI['cancelPayment']>){return this.request<C.PaymentBatch>(`/trade/payments/${id}/cancel`, 'POST',input,key);}

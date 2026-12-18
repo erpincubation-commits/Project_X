@@ -12,9 +12,15 @@ export function registerTradeIPC(handle:Register,api:ApiClient){
  register('createTaxCode',z.tuple([C.taxInput,uuid]),(input,key)=>api.createTaxCode(input,key));
  register('updateTaxCode',z.tuple([uuid,C.taxUpdateInput,uuid]),(id,input,key)=>api.updateTaxCode(id,input,key));
  register('listOrders',z.tuple([pageSchema,C.orderListFilters.optional()]),(page,filters?)=>api.listOrders(page,filters));
+ register('getOrderAllocations',z.tuple([uuid]),id=>api.getOrderAllocations(id));
  register('getOrder',z.tuple([uuid]),(id)=>api.getOrder(id));
  register('createOrder',z.tuple([C.orderInput,uuid]),(input,key)=>api.createOrder(input,key));
  register('cancelOrder',z.tuple([uuid,C.orderCancelInput,uuid]),(id,input,key)=>api.cancelOrder(id,input,key));
+ register('proposeOrderCommercialChange',z.tuple([uuid,C.orderCommercialProposalInput,uuid]),(id,input,key)=>api.proposeOrderCommercialChange(id,input,key));
+ register('decideOrderCommercialChange',z.tuple([uuid,C.orderAmendmentDecisionInput,uuid]),(id,input,key)=>api.decideOrderCommercialChange(id,input,key));
+ register('previewOrderCommercialChange',z.tuple([uuid,C.orderCommercialPreviewInput]),(id,input)=>api.previewOrderCommercialChange(id,input));
+ register('proposeOrderRelease',z.tuple([uuid,C.orderReleaseProposalInput,uuid]),(id,input,key)=>api.proposeOrderRelease(id,input,key));
+ register('decideOrderRelease',z.tuple([uuid,C.orderAmendmentDecisionInput,uuid]),(id,input,key)=>api.decideOrderRelease(id,input,key));
  register('proposeOrderAmendment',z.tuple([uuid,C.orderDescriptionAmendmentInput,uuid]),(id,input,key)=>api.proposeOrderAmendment(id,input,key));
  register('decideOrderAmendment',z.tuple([uuid,C.orderAmendmentDecisionInput,uuid]),(id,input,key)=>api.decideOrderAmendment(id,input,key));
  register('acknowledgeOrder',z.tuple([uuid,C.orderAcknowledgementInput,uuid]),(id,input,key)=>api.acknowledgeOrder(id,input,key));
@@ -22,8 +28,14 @@ export function registerTradeIPC(handle:Register,api:ApiClient){
  register('getServiceAcceptance',z.tuple([uuid]),id=>api.getServiceAcceptance(id));
  register('createServiceAcceptance',z.tuple([C.serviceAcceptanceInput,uuid]),(input,key)=>api.createServiceAcceptance(input,key));
  register('listReceipts',z.tuple([pageSchema,C.receiptFilters.optional()]),(page,filters?)=>api.listReceipts(page,filters));
+ register('listDamageClaimRegister',z.tuple([pageSchema,C.damageClaimFilters.optional()]),(page,filters?)=>api.listDamageClaimRegister(page,filters));
+ register('listDamageClaims',z.tuple([uuid]),id=>api.listDamageClaims(id));
+ register('createDamageClaim',z.tuple([uuid,C.damageClaimInput,uuid]),(id,input,key)=>api.createDamageClaim(id,input,key));
+ register('decideDamageClaim',z.tuple([uuid,C.damageClaimDecisionInput,uuid]),(id,input,key)=>api.decideDamageClaim(id,input,key));
  register('getReceipt',z.tuple([uuid]),(id)=>api.getReceipt(id));
  register('createReceipt',z.tuple([C.receiptInput,uuid]),(input,key)=>api.createReceipt(input,key));
+ register('supplierActivity',z.tuple([uuid]),id=>api.supplierActivity(id));
+ register('preflightSupplierInvoices',z.tuple([C.supplierInvoicePreflightInput]),input=>api.preflightSupplierInvoices(input));
  register('listSupplierInvoices',z.tuple([pageSchema,C.supplierInvoiceFilters.optional()]),(page,filters?)=>api.listSupplierInvoices(page,filters));
  register('getSupplierInvoice',z.tuple([uuid]),(id)=>api.getSupplierInvoice(id));
  register('createSupplierInvoice',z.tuple([C.supplierInvoiceInput,uuid]),(input,key)=>api.createSupplierInvoice(input,key));
@@ -44,6 +56,8 @@ export function registerTradeIPC(handle:Register,api:ApiClient){
  register('createPayment',z.tuple([C.paymentInput,uuid]),(input,key)=>api.createPayment(input,key));
  register('updatePayment',z.tuple([uuid,C.paymentUpdateInput,uuid]),(id,input,key)=>api.updatePayment(id,input,key));
  register('submitPayment',z.tuple([uuid,C.postJournalInput,uuid]),(id,input,key)=>api.submitPayment(id,input,key));
+ register('recoverPaymentApprovers',z.tuple([uuid,C.paymentReassignInput,uuid]),(id,input,key)=>api.recoverPaymentApprovers(id,input,key));
+ register('reassignPaymentApprovers',z.tuple([uuid,C.paymentReassignInput,uuid]),(id,input,key)=>api.reassignPaymentApprovers(id,input,key));
  register('decidePayment',z.tuple([uuid,C.paymentDecisionInput,uuid]),(id,input,key)=>api.decidePayment(id,input,key));
  register('executePayment',z.tuple([uuid,C.paymentExecutionInput,uuid]),(id,input,key)=>api.executePayment(id,input,key));
  register('cancelPayment',z.tuple([uuid,C.orderCancelInput,uuid]),(id,input,key)=>api.cancelPayment(id,input,key));
@@ -52,6 +66,6 @@ export function registerTradeIPC(handle:Register,api:ApiClient){
  register('createCollection',z.tuple([C.collectionInput,uuid]),(input,key)=>api.createCollection(input,key));
  register('subledgerReport',z.tuple([z.iso.date()]),(date)=>api.subledgerReport(date));
  register('financialStatements',z.tuple([z.iso.date(),z.iso.date()]),(from,to)=>api.financialStatements(from,to));
- register('tradeHistory',z.tuple([z.enum(['tax','purchase_order','goods_receipt','supplier_invoice','customer_invoice','payment','collection']),uuid]),(kind,id)=>api.tradeHistory(kind,id));
+ register('tradeHistory',z.tuple([z.enum(['tax','purchase_order','goods_receipt','damage_claim','service_acceptance','supplier_invoice','customer_invoice','payment','collection']),uuid]),(kind,id)=>api.tradeHistory(kind,id));
 }
 

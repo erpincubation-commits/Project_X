@@ -7,8 +7,8 @@ import { registerProcurementIPC } from './procurement-ipc';
 import { registerBooksIPC } from './books-ipc';
 import { registerOperationsIPC } from './operations-ipc';
 import { registerTradeIPC } from './trade-ipc';
-import {p2pReportCsv,p2pReportKinds,type P2PReportKind} from './report-csv';
-import {statementQueryInput} from '@erp/contracts';
+import {p2pReportCsv,p2pReportKinds,type P2PReportKind,subledgerReportCsv,subledgerExportKinds,type SubledgerExportKind} from './report-csv';
+import {statementQueryInput,cutoffInput} from '@erp/contracts';
 import { createUserInput, updateUserInput, loginInput, setupInput, changePasswordInput, type CustomerInput } from '@erp/contracts';
 import { createLogger, diagnosticError } from '@erp/logging';
 
@@ -72,6 +72,16 @@ async function main() {
     const report=await api.financialStatements(range.data.from,range.data.to);if(!report.ok)return report;
     if(kind==='itemSpend'&&!report.data.itemSpendReconciled)return {ok:false,error:'Item spend does not reconcile. Ask Finance to investigate before exporting.'};
     await writeFile(choice.filePath,p2pReportCsv(report.data,kind,new Date().toISOString()),{encoding:'utf8',mode:0o600});
+    return {ok:true,data:{saved:true}};
+  });
+  handle('trade:exportSubledgerReport',async (value:unknown)=>{
+    if(!value||typeof value!=='object'||!('kind' in value)||!('date' in value)||Object.keys(value).some(k=>!['kind','date'].includes(k))||!subledgerExportKinds.includes(value.kind as SubledgerExportKind))return {ok:false,error:'Choose a valid subledger report.'};
+    const cutoff=cutoffInput.safeParse({date:value.date});if(!cutoff.success)return {ok:false,error:'Choose a valid cutoff date.'};
+    const kind=value.kind as SubledgerExportKind;
+    const choice=await dialog.showSaveDialog({title:'Export subledger report',defaultPath:`subledger-${kind}-${cutoff.data.date}.csv`,filters:[{name:'CSV report',extensions:['csv']}]});
+    if(choice.canceled||!choice.filePath)return {ok:true,data:{saved:false}};
+    const report=await api.subledgerReport(cutoff.data.date);if(!report.ok)return report;
+    await writeFile(choice.filePath,subledgerReportCsv(report.data,kind,new Date().toISOString()),{encoding:'utf8',mode:0o600});
     return {ok:true,data:{saved:true}};
   });
   handle('server:get', () => api.server);
